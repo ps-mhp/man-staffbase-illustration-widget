@@ -11,6 +11,71 @@
  * limitations under the License.
  */
 
+.illustration {
+  container-type: inline-size;
+}
+
+.illustration__placeholder {
+  margin: 0;
+  padding: 1rem;
+  border: 1px dashed #8f8f8f;
+  color: #5f6b77;
+  text-align: center;
+}
+
+.illustration__teaser {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.illustration__teaser-label {
+  display: inline-block;
+  margin-top: 0.5rem;
+  color: #e40045;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.illustration-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  background: rgb(0 0 0 / 85%);
+}
+
+.illustration-overlay__close {
+  align-self: flex-end;
+  margin: 0.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: 4px;
+  background: #fff;
+  color: #303c49;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.illustration-overlay__scroll {
+  flex: 1;
+  overflow: auto;
+  // Scrollen und Pinch-Zoom des Browsers bleiben erlaubt.
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.illustration-overlay__scroll .illustration__svg {
+  margin: 0 auto;
+}
+
 .illustration__svg {
   display: block;
   width: 100%;
