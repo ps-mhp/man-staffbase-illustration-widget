@@ -1,7 +1,7 @@
 {
-  "title": "illustration-widget",
-  "summary": "TODO: Ein Satz, was dieses Widget für Redakteure tut.",
-  "icon": "🧩",
+  "title": "Illustration",
+  "summary": "Infografiken aus InDesign oder selbst gezeichnet – mit eigenem Layout für Mobilgeräte und übersetzbaren Texten.",
+  "icon": "🖼️",
   "pages": [
     { "id": "overview", "title": "Übersicht", "file": "overview.md" },
     { "id": "usage", "title": "Schritt für Schritt", "file": "usage.md" },
