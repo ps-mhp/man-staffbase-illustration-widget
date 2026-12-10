@@ -14,15 +14,14 @@
 import { UiSchema } from "@rjsf/utils";
 import { JSONSchema7 } from "json-schema";
 
-/**
- * Schema for the widget's configuration dialog.
- * @see https://rjsf-team.github.io/react-jsonschema-form/docs/
- */
+export const ILLUSTRATION_ATTRIBUTE = "illustration";
+
 export const configurationSchema: JSONSchema7 = {
-  properties: {},
+  properties: {
+    [ILLUSTRATION_ATTRIBUTE]: { type: "string", title: "Illustration", default: "" },
+  },
 };
 
-/**
- * @see https://rjsf-team.github.io/react-jsonschema-form/docs/api-reference/uiSchema
- */
-export const uiSchema: UiSchema = {};
+export const uiSchema: UiSchema = {
+  [ILLUSTRATION_ATTRIBUTE]: { "ui:widget": "textarea" },
+};

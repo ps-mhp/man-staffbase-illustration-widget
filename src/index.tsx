@@ -20,12 +20,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import { BlockFactory, BlockDefinition, ExternalBlockDefinition, BaseBlock } from "widget-sdk";
-import { configurationSchema, uiSchema } from "./configuration-schema";
+import { configurationSchema, ILLUSTRATION_ATTRIBUTE, uiSchema } from "./configuration-schema";
+import { startSpikeDialog } from "./editor/spike-dialog";
 import icon from "../resources/illustration-widget.svg";
 import pkg from "../package.json";
 
 /** Attributes handled by the widget; mirrored in the configuration schema. */
-const widgetAttributes: string[] = [];
+const widgetAttributes: string[] = [ILLUSTRATION_ATTRIBUTE];
 
 const factory: BlockFactory = (BaseBlockClass, _widgetApi) => {
   return class IllustrationWidgetBlock extends BaseBlockClass implements BaseBlock {
@@ -63,4 +64,5 @@ const externalBlockDefinition: ExternalBlockDefinition = {
   version: pkg.version,
 };
 
+startSpikeDialog();
 window.defineBlock(externalBlockDefinition);
