@@ -11,9 +11,17 @@
  * limitations under the License.
  */
 
-import { Paragraph } from "./types";
+import { ElementContent, Paragraph } from "./types";
 
 export const paragraphText = (paragraph: Paragraph): string => paragraph.runs.map((run) => run.text).join("");
 
 export const plainText = (paragraphs: readonly Paragraph[]): string =>
   paragraphs.map(paragraphText).join(" ").replace(/\s+/g, " ").trim();
+
+/** Lesbarer Text eines Elements: Absätze eines Textes oder Beschriftung einer Form. */
+export function paragraphsOf(content: ElementContent | undefined): Paragraph[] {
+  if (content === undefined) return [];
+  if (content.type === "text") return content.paragraphs;
+  if (content.type === "rect" || content.type === "ellipse" || content.type === "diamond") return content.label ?? [];
+  return [];
+}
