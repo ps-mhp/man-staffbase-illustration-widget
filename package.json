@@ -1,0 +1,11 @@
+{
+  "name": "@man/illustration-widget",
+  "version": "0.0.0",
+  "description": "",
+  "author": "",
+  "license": "ISC",
+  "staffbase": {
+    "element": "illustration-widget",
+    "bundle": "dist/illustration-widget.js"
+  }
+}
