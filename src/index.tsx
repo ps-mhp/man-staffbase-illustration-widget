@@ -13,19 +13,24 @@
 
 import { setPublicPathFromBundle } from "@shared/public-path";
 
-// Must run before any dynamic `import()`, so that lazily loaded chunks come
-// from the CDN the bundle was served from and not from the hosting page.
+// Muss vor jedem dynamischen `import()` laufen, damit nachgeladene Teile von
+// dem CDN kommen, von dem das Bundle stammt, und nicht von der Wirtsseite.
 setPublicPathFromBundle("illustration-widget.js");
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import { BlockFactory, BlockDefinition, ExternalBlockDefinition, BaseBlock } from "widget-sdk";
+import { BaseBlock, BlockDefinition, BlockFactory, ExternalBlockDefinition } from "widget-sdk";
+import { startWidget } from "@shared/dev-mode/start-widget";
+import { getTranslationRegistry } from "@shared/translation/registry";
+
 import { configurationSchema, ILLUSTRATION_ATTRIBUTE, uiSchema } from "./configuration-schema";
 import { startSpikeDialog } from "./editor/spike-dialog";
+import { IllustrationWidget, IllustrationWidgetProps } from "./illustration-widget";
+import { ILLUSTRATION_WIDGET_TAG } from "./model/config";
+import { illustrationTranslationProvider } from "./translation-provider";
 import icon from "../resources/illustration-widget.svg";
 import pkg from "../package.json";
 
-/** Attributes handled by the widget; mirrored in the configuration schema. */
 const widgetAttributes: string[] = [ILLUSTRATION_ATTRIBUTE];
 
 const factory: BlockFactory = (BaseBlockClass, _widgetApi) => {
@@ -34,7 +39,7 @@ const factory: BlockFactory = (BaseBlockClass, _widgetApi) => {
 
     public renderBlock(container: HTMLElement): void {
       this._root ??= ReactDOM.createRoot(container);
-      this._root.render(<div />);
+      this._root.render(<IllustrationWidget {...this.parseAttributes<IllustrationWidgetProps>()} />);
     }
 
     public static get observedAttributes(): string[] {
@@ -48,13 +53,13 @@ const factory: BlockFactory = (BaseBlockClass, _widgetApi) => {
 };
 
 const blockDefinition: BlockDefinition = {
-  name: "illustration-widget",
+  name: ILLUSTRATION_WIDGET_TAG,
   factory: factory,
   attributes: widgetAttributes,
   blockLevel: "block",
   configurationSchema: configurationSchema,
   uiSchema: uiSchema,
-  label: "IllustrationWidget",
+  label: "Illustration",
   iconUrl: icon,
 };
 
@@ -64,5 +69,20 @@ const externalBlockDefinition: ExternalBlockDefinition = {
   version: pkg.version,
 };
 
-startSpikeDialog();
-window.defineBlock(externalBlockDefinition);
+/**
+ * Anmelden über `startWidget`: Es fragt zuerst, ob ein lokaler
+ * Entwicklungsserver dieses Widget ausliefert. Editor und Übersetzung hängen
+ * am Anmelden, nicht am Laden (siehe `hotspot-image-widget/src/index.tsx`).
+ * Die Abfrage davor lässt das Modul in Jest laden, wo es keine Wirtsseite gibt.
+ */
+if (typeof window.defineBlock === "function") {
+  void startWidget({
+    name: ILLUSTRATION_WIDGET_TAG,
+    version: pkg.version,
+    register: () => {
+      startSpikeDialog();
+      getTranslationRegistry().register(illustrationTranslationProvider);
+      window.defineBlock(externalBlockDefinition);
+    },
+  });
+}
