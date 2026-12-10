@@ -27,3 +27,6 @@ export const configurationSchema: JSONSchema7 = {
 export const uiSchema: UiSchema = {
   [ILLUSTRATION_ATTRIBUTE]: { "ui:widget": "textarea" },
 };
+
+/** Alle Attribute des Widgets; `widgets-json.test.ts` gleicht sie mit `widgets.json` ab. */
+export const ALL_ATTRIBUTES: string[] = Object.keys(configurationSchema.properties ?? {});
