@@ -14,7 +14,9 @@
 import { UiSchema } from "@rjsf/utils";
 import { JSONSchema7 } from "json-schema";
 
-export const ILLUSTRATION_ATTRIBUTE = "illustration";
+import { ILLUSTRATION_ATTRIBUTE } from "./model/config";
+
+export { ILLUSTRATION_ATTRIBUTE };
 
 export const configurationSchema: JSONSchema7 = {
   properties: {
