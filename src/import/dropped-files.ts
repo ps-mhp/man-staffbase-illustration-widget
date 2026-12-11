@@ -44,6 +44,7 @@ async function filesOf(entry: FileSystemEntry): Promise<File[]> {
 /**
  * Alle abgelegten Dateien, Ordner rekursiv. Die Einträge werden sofort
  * gelesen: nach dem `drop`-Ereignis gibt der Browser sie nicht mehr heraus.
+ * Ohne lesbaren Eintrag gilt die einfache Dateiliste.
  */
 export function droppedFiles(dataTransfer: DataTransfer): Promise<File[]> {
   const items = dataTransfer.items;
@@ -53,7 +54,7 @@ export function droppedFiles(dataTransfer: DataTransfer): Promise<File[]> {
       const entry = items[i]?.webkitGetAsEntry();
       if (entry) entries.push(entry);
     }
-    return Promise.all(entries.map(filesOf)).then((lists) => lists.flat());
+    if (entries.length > 0) return Promise.all(entries.map(filesOf)).then((lists) => lists.flat());
   }
   return Promise.resolve(Array.from(dataTransfer.files ?? []));
 }

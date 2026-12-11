@@ -53,6 +53,15 @@ describe("droppedFiles", () => {
     expect(names).toEqual(["Grafik.idml", "a.png", "b.png"]);
   });
 
+  it("nimmt die Dateiliste, wenn kein Eintrag lesbar ist", async () => {
+    const items = [{ kind: "file", webkitGetAsEntry: () => null }];
+    const files = [file("a.idml")];
+    const dropped = await droppedFiles(
+      transfer({ items: items as unknown as DataTransferItemList, files: files as unknown as FileList }),
+    );
+    expect(dropped.map((f) => f.name)).toEqual(["a.idml"]);
+  });
+
   it("nimmt ohne Einträge die Dateiliste", async () => {
     const files = [file("a.idml"), file("b.png")];
     const names = (await droppedFiles(transfer({ files: files as unknown as FileList }))).map((f) => f.name);

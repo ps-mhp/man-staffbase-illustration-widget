@@ -39,6 +39,7 @@ import {
   canvasLabel,
   defaultFontSizes,
   importErrorMessage,
+  isIdmlFile,
   isUnsupportedLink,
   matchImages,
   matchUpload,
@@ -153,6 +154,8 @@ export function ImportPanel({
   const load = async (file: File): Promise<readonly UnresolvedLink[] | null> => {
     setError(null);
     setConfirming(false);
+    // Bilder, die während des Ladens kommen, warten auf die neue Datei statt die alte zu treffen.
+    linksRef.current = null;
     uploadTokens.current = {};
     setUploads({});
     try {
@@ -176,7 +179,11 @@ export function ImportPanel({
     const sorted = sortImportFiles(files);
     const links = sorted.idml === undefined ? linksRef.current : await load(sorted.idml);
     const images = [...pendingRef.current, ...sorted.images];
-    const notes = sorted.vectors.length > 0 ? [VECTOR_HINT] : [];
+    const notes: string[] = [];
+    if (sorted.idml !== undefined && sorted.ignored.some(isIdmlFile)) {
+      notes.push(`Nur die erste IDML-Datei („${sorted.idml.name}“) wird importiert.`);
+    }
+    if (sorted.vectors.length > 0) notes.push(VECTOR_HINT);
     if (links === null) {
       pendingRef.current = images;
       setFileNotes(images.length > 0 ? [...notes, WAITING_HINT] : notes);
@@ -184,7 +191,9 @@ export function ImportPanel({
     }
     pendingRef.current = [];
     const { matched, unmatched } = matchImages(links, images);
-    setFileNotes([...notes, ...unmatched.map((file) => `„${file.name}“ passt zu keinem verknüpften Bild.`)]);
+    const unmatchedNotes = unmatched.map((file) => `„${file.name}“ passt zu keinem verknüpften Bild.`);
+    // Gleichnamige Dateien aus verschiedenen Ordnern ergäben doppelte Hinweise.
+    setFileNotes([...new Set([...notes, ...unmatchedNotes])]);
     for (const { link, file } of matched) void uploadFor(link, file);
   };
 
@@ -256,174 +265,177 @@ export function ImportPanel({
   const uploading = Object.values(uploads).some((upload) => upload.busy);
 
   return (
+    // Die ganze Ansicht nimmt Dateien an: daneben abgelegt, öffnete der Browser sie sonst selbst.
     <div
-      className={`illustration-import${filesOver ? " illustration-import--over" : ""}`}
+      className={`illustration-import-area${filesOver ? " illustration-import-area--over" : ""}`}
       data-testid="illustration-import"
       {...fileDrop}
     >
-      <h2 className="illustration-import__title">Aus InDesign importieren</h2>
+      <div className="illustration-import">
+        <h2 className="illustration-import__title">Aus InDesign importieren</h2>
 
-      <FormSection
-        title="Datei"
-        description="Die IDML-Datei aus InDesign (Datei → Exportieren → InDesign Markup) und die Bilder dazu. Wählen Sie alles zusammen oder ziehen Sie Dateien und Ordner hierher. Tipp: InDesign → Exportieren → HTML legt die Bilder passend benannt im Ordner „…-web-resources/image“ ab."
-      >
-        <Field label="IDML-Datei und Bilder">
-          <input
-            type="file"
-            multiple
-            accept={IMPORT_FILE_ACCEPT}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              // Leeren, damit dieselbe Datei erneut gewählt werden kann.
-              event.target.value = "";
-              if (files.length > 0) void takeFiles(files);
-            }}
-          />
-        </Field>
-        <p role="status" className="illustration-import__hint">
-          {fileNotes.map((note) => (
-            <span key={note} className="illustration-import__warning">
-              {note}
-            </span>
-          ))}
-        </p>
-        {error !== null && (
-          <p role="alert" className="illustration-import__error">
-            {error}
-          </p>
-        )}
-        {preview !== undefined && preview.warnings.length > 0 && (
-          <Note tone="warning" data-testid="illustration-import-warnings">
-            {preview.warnings.map((warning) => (
-              <span key={warning} className="illustration-import__warning">
-                {warning}
+        <FormSection
+          title="Datei"
+          description="Die IDML-Datei aus InDesign (Datei → Exportieren → InDesign Markup) und die Bilder dazu. Wählen Sie alles zusammen oder ziehen Sie Dateien und Ordner hierher. Tipp: InDesign → Exportieren → HTML legt die Bilder passend benannt im Ordner „…-web-resources/image“ ab."
+        >
+          <Field label="IDML-Datei und Bilder">
+            <input
+              type="file"
+              multiple
+              accept={IMPORT_FILE_ACCEPT}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                // Leeren, damit dieselbe Datei erneut gewählt werden kann.
+                event.target.value = "";
+                if (files.length > 0) void takeFiles(files);
+              }}
+            />
+          </Field>
+          <p role="status" className="illustration-import__hint">
+            {fileNotes.map((note) => (
+              <span key={note} className="illustration-import__warning">
+                {note}
               </span>
             ))}
+          </p>
+          {error !== null && (
+            <p role="alert" className="illustration-import__error">
+              {error}
+            </p>
+          )}
+          {preview !== undefined && preview.warnings.length > 0 && (
+            <Note tone="warning" data-testid="illustration-import-warnings">
+              {preview.warnings.map((warning) => (
+                <span key={warning} className="illustration-import__warning">
+                  {warning}
+                </span>
+              ))}
+            </Note>
+          )}
+        </FormSection>
+
+        {preview !== undefined && preview.canvasCandidates.length > 1 && (
+          <FormSection title="Welche Fläche?" description="Mehrere gefüllte Rechtecke kommen als Zeichenfläche infrage.">
+            <Field label="Zeichenfläche">
+              <select
+                className="illustration-import__select"
+                value={loaded?.canvasId}
+                onChange={(event) => chooseCanvas(event.target.value)}
+              >
+                {preview.canvasCandidates.map((id, index) => (
+                  <option key={id} value={id}>
+                    {canvasLabel(index)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </FormSection>
+        )}
+
+        {styles.length > 0 && (
+          <FormSection title="Schriftgrößen fürs Web" description="Druckgröße aus InDesign, daneben die Größe im Web.">
+            <table className="illustration-import__table">
+              <thead>
+                <tr>
+                  <th scope="col">Absatzformat</th>
+                  <th scope="col">Druck</th>
+                  <th scope="col">Web (px)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {styles.map(([name, style]) => (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td>{style.fontSize}</td>
+                    <td>
+                      <Input
+                        aria-label={`${name}: Webgröße (px)`}
+                        inputMode="decimal"
+                        value={sizes[name] ?? ""}
+                        onChange={(event) => {
+                          const text = event.target.value;
+                          setSizes((current) => ({ ...current, [name]: text }));
+                        }}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </FormSection>
+        )}
+
+        {links.length > 0 && (
+          <FormSection
+            title="Verknüpfte Bilder"
+            description="Bilder vom Rechner mit gleichem Namen (Endung egal) lädt der Import beim Wählen oder Hereinziehen hoch und ordnet sie zu – etwa aus dem Ordner „…-web-resources/image“ des HTML-Exports. Sie können je Bild auch eine Datei aus der Mediathek wählen oder aus der Leiste hierher ziehen."
+          >
+            <DropZone
+              zone={drop}
+              busy={drop.busy}
+              label="Bild zuordnen"
+              data-testid="illustration-import-links"
+            >
+              <ul className="illustration-import__links">
+                {links.map((link) => {
+                  const assigned = images[link.key];
+                  const upload = uploads[link.key];
+                  return (
+                    <li key={link.key} className="illustration-import__link">
+                      <span className="illustration-import__file">{link.fileName}</span>
+                      {upload?.busy === true ? (
+                        <span className="illustration-import__hint">wird hochgeladen …</span>
+                      ) : assigned !== undefined ? (
+                        <span>{`→ ${assigned.fileName}`}</span>
+                      ) : (
+                        <span className="illustration-import__hint">
+                          {isUnsupportedLink(link.fileName) ? "Als SVG oder PNG exportieren" : "noch keine Datei"}
+                        </span>
+                      )}
+                      {upload?.busy === false && <span className="illustration-import__error">{upload.error}</span>}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Bild für „${link.fileName}“ wählen`}
+                        onClick={() => pick(`Bild für „${link.fileName}“`, (media) => assign(link.key, media))}
+                      >
+                        Wählen
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+              {/* Sichtbar und zugleich die einzige Ansage der Zuordnung; steht von
+                  Anfang an da, damit Screenreader die Änderung vorlesen. */}
+              <p role="status" className="illustration-import__hint">
+                {dropStatus}
+              </p>
+              {drop.error !== null && (
+                <p role="alert" className="illustration-import__error">
+                  {drop.error}
+                </p>
+              )}
+            </DropZone>
+            <p className="illustration-import__hint">
+              Bilder ohne Datei bleiben leer und lassen sich später rechts unter „Bilder ohne Datei“ wählen.
+            </p>
+          </FormSection>
+        )}
+
+        {confirming && (
+          <Note tone="warning" data-testid="illustration-import-confirm">
+            Die vorhandene Grafik und alle ihre Layouts werden ersetzt.
           </Note>
         )}
-      </FormSection>
 
-      {preview !== undefined && preview.canvasCandidates.length > 1 && (
-        <FormSection title="Welche Fläche?" description="Mehrere gefüllte Rechtecke kommen als Zeichenfläche infrage.">
-          <Field label="Zeichenfläche">
-            <select
-              className="illustration-import__select"
-              value={loaded?.canvasId}
-              onChange={(event) => chooseCanvas(event.target.value)}
-            >
-              {preview.canvasCandidates.map((id, index) => (
-                <option key={id} value={id}>
-                  {canvasLabel(index)}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </FormSection>
-      )}
-
-      {styles.length > 0 && (
-        <FormSection title="Schriftgrößen fürs Web" description="Druckgröße aus InDesign, daneben die Größe im Web.">
-          <table className="illustration-import__table">
-            <thead>
-              <tr>
-                <th scope="col">Absatzformat</th>
-                <th scope="col">Druck</th>
-                <th scope="col">Web (px)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {styles.map(([name, style]) => (
-                <tr key={name}>
-                  <th scope="row">{name}</th>
-                  <td>{style.fontSize}</td>
-                  <td>
-                    <Input
-                      aria-label={`${name}: Webgröße (px)`}
-                      inputMode="decimal"
-                      value={sizes[name] ?? ""}
-                      onChange={(event) => {
-                        const text = event.target.value;
-                        setSizes((current) => ({ ...current, [name]: text }));
-                      }}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </FormSection>
-      )}
-
-      {links.length > 0 && (
-        <FormSection
-          title="Verknüpfte Bilder"
-          description="Bilder vom Rechner mit gleichem Namen (Endung egal) lädt der Import beim Wählen oder Hereinziehen hoch und ordnet sie zu – etwa aus dem Ordner „…-web-resources/image“ des HTML-Exports. Sie können je Bild auch eine Datei aus der Mediathek wählen oder aus der Leiste hierher ziehen."
-        >
-          <DropZone
-            zone={drop}
-            busy={drop.busy}
-            label="Bild zuordnen"
-            data-testid="illustration-import-links"
-          >
-            <ul className="illustration-import__links">
-              {links.map((link) => {
-                const assigned = images[link.key];
-                const upload = uploads[link.key];
-                return (
-                  <li key={link.key} className="illustration-import__link">
-                    <span className="illustration-import__file">{link.fileName}</span>
-                    {upload?.busy === true ? (
-                      <span className="illustration-import__hint">wird hochgeladen …</span>
-                    ) : assigned !== undefined ? (
-                      <span>{`→ ${assigned.fileName}`}</span>
-                    ) : (
-                      <span className="illustration-import__hint">
-                        {isUnsupportedLink(link.fileName) ? "Als SVG oder PNG exportieren" : "noch keine Datei"}
-                      </span>
-                    )}
-                    {upload?.busy === false && <span className="illustration-import__error">{upload.error}</span>}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      aria-label={`Bild für „${link.fileName}“ wählen`}
-                      onClick={() => pick(`Bild für „${link.fileName}“`, (media) => assign(link.key, media))}
-                    >
-                      Wählen
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-            {/* Sichtbar und zugleich die einzige Ansage der Zuordnung; steht von
-                Anfang an da, damit Screenreader die Änderung vorlesen. */}
-            <p role="status" className="illustration-import__hint">
-              {dropStatus}
-            </p>
-            {drop.error !== null && (
-              <p role="alert" className="illustration-import__error">
-                {drop.error}
-              </p>
-            )}
-          </DropZone>
-          <p className="illustration-import__hint">
-            Bilder ohne Datei bleiben leer und lassen sich später rechts unter „Bilder ohne Datei“ wählen.
-          </p>
-        </FormSection>
-      )}
-
-      {confirming && (
-        <Note tone="warning" data-testid="illustration-import-confirm">
-          Die vorhandene Grafik und alle ihre Layouts werden ersetzt.
-        </Note>
-      )}
-
-      <div className="illustration-import__actions">
-        <Button variant="ghost" onClick={onCancel}>
-          Abbrechen
-        </Button>
-        <Button disabled={loaded === null || uploading} onClick={runImport}>
-          {confirming ? "Ersetzen" : "Importieren"}
-        </Button>
+        <div className="illustration-import__actions">
+          <Button variant="ghost" onClick={onCancel}>
+            Abbrechen
+          </Button>
+          <Button disabled={loaded === null || uploading} onClick={runImport}>
+            {confirming ? "Ersetzen" : "Importieren"}
+          </Button>
+        </div>
       </div>
     </div>
   );

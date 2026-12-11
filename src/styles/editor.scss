@@ -114,6 +114,12 @@
   max-width: 390px;
 }
 
+// Ganze Hauptfläche des Imports: Ablagefläche für Dateien vom Rechner.
+.illustration-import-area {
+  box-sizing: border-box;
+  min-height: 100%;
+}
+
 .illustration-import {
   display: flex;
   flex-direction: column;
@@ -125,7 +131,7 @@
 }
 
 // Dateien vom Rechner schweben über dem Import.
-.illustration-import--over {
+.illustration-import-area--over {
   outline: 2px dashed currentColor;
   outline-offset: -8px;
 }

@@ -61,6 +61,8 @@ export const IMPORT_FILE_ACCEPT = [".idml", ...Object.keys(IMAGE_TYPES).map((ext
 
 const extensionOf = (name: string): string => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
 
+export const isIdmlFile = (file: { name: string }): boolean => extensionOf(file.name) === "idml";
+
 /** Druckformate, die der Browser nicht zeigt; sie müssen vorher exportiert werden. */
 const VECTOR_EXTENSIONS = new Set(["ai", "eps", "pdf"]);
 
@@ -77,7 +79,7 @@ export function sortImportFiles<F extends { name: string }>(files: readonly F[])
   const sorted: SortedFiles<F> = { idml: undefined, images: [], vectors: [], ignored: [] };
   for (const file of files) {
     const ext = extensionOf(file.name);
-    if (ext === "idml" && sorted.idml === undefined) sorted.idml = file;
+    if (isIdmlFile(file) && sorted.idml === undefined) sorted.idml = file;
     else if (IMAGE_TYPES[ext] !== undefined) sorted.images.push(file);
     else if (VECTOR_EXTENSIONS.has(ext)) sorted.vectors.push(file);
     else sorted.ignored.push(file);

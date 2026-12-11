@@ -65,7 +65,14 @@ function twoCanvases(): Uint8Array {
 const uploaded = async (file: File): Promise<MediaItem> =>
   mediaItem(file.name.replace(/\W+/g, "-"), { fileName: file.name });
 
-function setup(options: { current?: IllustrationConfig; bytes?: Uint8Array; client?: MediaClient } = {}) {
+function setup(
+  options: {
+    current?: IllustrationConfig;
+    bytes?: Uint8Array;
+    client?: MediaClient;
+    readFile?: (file: File) => Promise<Uint8Array>;
+  } = {},
+) {
   const onImport = jest.fn<void, [IllustrationConfig]>();
   const onCancel = jest.fn();
   const pick = jest.fn<void, [string, (media: PickedMedia) => void]>();
@@ -77,7 +84,7 @@ function setup(options: { current?: IllustrationConfig; bytes?: Uint8Array; clie
       pick={pick}
       onImport={onImport}
       onCancel={onCancel}
-      readFile={async () => options.bytes ?? fixtureIdml()}
+      readFile={options.readFile ?? (async () => options.bytes ?? fixtureIdml())}
     />,
   );
   // Auch Dateien außerhalb von `accept` (etwa `.ai`) erreichen das Panel, wie über „Alle Dateien“.
@@ -275,6 +282,62 @@ describe("ImportPanel", () => {
     fireEvent.drop(screen.getByTestId("illustration-import"), { dataTransfer: { types: ["Files"], files } });
     expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
     await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+  });
+
+  it("verhindert für Dateien überall im Import das Öffnen im Browser, nicht nur in der Spalte", () => {
+    setup();
+    const area = screen.getByTestId("illustration-import");
+    expect(area).not.toHaveClass("illustration-import");
+    expect(area.querySelector(".illustration-import")).not.toBeNull();
+    expect(fireEvent.dragOver(area, { dataTransfer: { types: ["Files"] } })).toBe(false);
+    expect(fireEvent.drop(area, { dataTransfer: { types: ["Files"], files: [] } })).toBe(false);
+  });
+
+  it("lässt eine Mediathek-Ziehung am äußeren Ablegen vorbei", async () => {
+    const { uploadMedia } = setup();
+    const area = screen.getByTestId("illustration-import");
+    const dataTransfer = { types: ["application/x-man-media"], files: [new File(["x"], "grafik.idml")] };
+    expect(fireEvent.dragEnter(area, { dataTransfer })).toBe(true);
+    expect(fireEvent.dragOver(area, { dataTransfer })).toBe(true);
+    expect(fireEvent.drop(area, { dataTransfer })).toBe(true);
+    expect(area).not.toHaveClass("illustration-import-area--over");
+    await act(async () => undefined);
+    expect(screen.queryByText("Schriftgrößen fürs Web")).toBeNull();
+    expect(uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it("zeigt gleiche Hinweise nur einmal", async () => {
+    const { upload, choose } = setup();
+    await upload();
+    await choose("Anderes.png", "Anderes.png");
+    expect(screen.getAllByText("„Anderes.png“ passt zu keinem verknüpften Bild.")).toHaveLength(1);
+  });
+
+  it("lässt Bilder, die während des Ladens einer neuen IDML kommen, auf diese warten", async () => {
+    let finish: (bytes: Uint8Array) => void = () => undefined;
+    let first = true;
+    const readFile = (): Promise<Uint8Array> => {
+      if (first) {
+        first = false;
+        return Promise.resolve(fixtureIdml());
+      }
+      return new Promise((resolve) => (finish = resolve));
+    };
+    const { upload, choose, uploadMedia } = setup({ readFile });
+    await upload();
+    await choose("neu.idml");
+    await choose("Legende.png");
+    expect(uploadMedia).not.toHaveBeenCalled();
+    await act(async () => finish(fixtureIdml()));
+    expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
+    expect(uploadMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("weist darauf hin, dass nur die erste IDML importiert wird", async () => {
+    const { choose } = setup();
+    await choose("a.idml", "b.idml");
+    await screen.findByText("Schriftgrößen fürs Web");
+    expect(screen.getByText("Nur die erste IDML-Datei („a.idml“) wird importiert.")).toBeInTheDocument();
   });
 
   it("bricht ab", async () => {
