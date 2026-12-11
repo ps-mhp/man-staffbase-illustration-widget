@@ -19,7 +19,7 @@
  * Die Rechnung steckt in `arrange-ops.ts`.
  */
 
-import React, { ReactElement } from "react";
+import React, { ReactElement, useEffect, useMemo, useState } from "react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { ToolButton } from "@man/config-ui/toolbar/tool-button";
@@ -158,14 +158,52 @@ const ALIGN_HINT: Readonly<Record<string, string>> = {
 const sceneOf = (api: ExcalidrawImperativeAPI): readonly ArrangeElement[] =>
   api.getSceneElementsIncludingDeleted() as unknown as readonly ArrangeElement[];
 
-/** Spielt die geänderte Szene als einen Undo-Schritt ein; ohne Änderung nichts. */
-function commit(api: ExcalidrawImperativeAPI, elements: readonly ArrangeElement[], selection?: Record<string, true>): void {
+/** Neue Auswahl nach Duplizieren oder Löschen: Elemente und Gruppen. */
+interface Selection {
+  selectedElementIds: Record<string, true>;
+  selectedGroupIds: Record<string, true>;
+}
+
+/** Spielt die geänderte Szene als einen Undo-Schritt ein, samt neuer Auswahl. */
+function commit(api: ExcalidrawImperativeAPI, elements: readonly ArrangeElement[], selection?: Selection): void {
   api.updateScene({
     elements: elements as unknown as ExcalidrawElement[],
-    ...(selection !== undefined ? { appState: { selectedElementIds: selection } as AppState } : {}),
+    ...(selection !== undefined ? { appState: selection as unknown as AppState } : {}),
     captureUpdate: "IMMEDIATELY",
   });
 }
+
+/** Excalidraws gewählte Gruppen als sortierter Schlüssel; leer ohne. */
+function groupKeyOf(appState: Pick<AppState, "selectedGroupIds">): string {
+  const groups = appState.selectedGroupIds ?? {};
+  return Object.keys(groups)
+    .filter((groupId) => groups[groupId] === true)
+    .sort()
+    .join(",");
+}
+
+/**
+ * Die gewählten Gruppen der Fläche, laufend über `api.onChange`.
+ * `CanvasState` kennt sie nicht, und Excalidraw ändert sie auch ohne neue
+ * Elementauswahl (etwa beim Betreten einer Gruppe).
+ */
+function useSelectedGroups(api: ExcalidrawImperativeAPI | null): SelectedIds {
+  const [held, setHeld] = useState<{ api: ExcalidrawImperativeAPI | null; key: string }>({ api: null, key: "" });
+  useEffect(() => {
+    if (api === null) return undefined;
+    const read = (_: unknown, appState: Pick<AppState, "selectedGroupIds">): void => {
+      const key = groupKeyOf(appState);
+      setHeld((current) => (current.api === api && current.key === key ? current : { api, key }));
+    };
+    read(undefined, api.getAppState());
+    return api.onChange(read);
+  }, [api]);
+  const key = api !== null && held.api === api ? held.key : "";
+  return useMemo(() => Object.fromEntries(key === "" ? [] : key.split(",").map((groupId) => [groupId, true])), [key]);
+}
+
+/** Die gewählten Gruppen beim Klick, frisch aus der Fläche. */
+const groupsNow = (api: ExcalidrawImperativeAPI): SelectedIds => api.getAppState().selectedGroupIds ?? {};
 
 function MenuEntries({ commands, available, onRun }: MenuEntriesProps): ReactElement {
   return (
@@ -221,27 +259,34 @@ const anyOf = (available: ArrangeAvailability, commands: readonly MenuCommand[])
 
 export function ToolbarArrange({ api, state, config, breakpoint }: ToolbarGroupProps): ReactElement {
   const frame = canvasFrame(config, breakpoint);
+  const groups = useSelectedGroups(api);
   const selected: SelectedIds = Object.fromEntries(state.selectedIds.map((id) => [id, true]));
-  // Liest die Szene bei jeder Änderung an der Auswahl neu (`state` kommt aus `api.onChange`).
-  const available = api === null ? NOTHING : arrangeAvailability(sceneOf(api), selected, frame);
-  const context = (): ArrangeContext => ({ frame, options: { bindings: lineBindings(config, breakpoint) } });
+  // Liest die Szene bei jeder Änderung an der Auswahl neu (`state` und `groups` kommen aus `api.onChange`).
+  const available = api === null ? NOTHING : arrangeAvailability(sceneOf(api), selected, frame, groups);
+  const contextOf = (current: ExcalidrawImperativeAPI): ArrangeContext => ({
+    frame,
+    options: { bindings: lineBindings(config, breakpoint), groups: groupsNow(current) },
+  });
 
   const run = (change: ArrangeChange): void => {
     if (api === null) return;
     const elements = sceneOf(api);
-    const next = change(elements, api.getAppState().selectedElementIds, context());
+    const next = change(elements, api.getAppState().selectedElementIds, contextOf(api));
     if (next !== elements) commit(api, next);
   };
   const duplicate = (): void => {
     if (api === null) return;
-    const result = duplicateSelection(sceneOf(api), api.getAppState().selectedElementIds, () => newElementId());
-    if (result !== null) commit(api, result.elements, result.selectedIds);
+    const result = duplicateSelection(sceneOf(api), api.getAppState().selectedElementIds, () => newElementId(), {
+      groups: groupsNow(api),
+    });
+    if (result === null) return;
+    commit(api, result.elements, { selectedElementIds: result.selectedIds, selectedGroupIds: result.selectedGroupIds });
   };
   const remove = (): void => {
     if (api === null) return;
     const elements = sceneOf(api);
-    const next = deleteSelection(elements, api.getAppState().selectedElementIds);
-    if (next !== elements) commit(api, next, {});
+    const next = deleteSelection(elements, api.getAppState().selectedElementIds, { groups: groupsNow(api) });
+    if (next !== elements) commit(api, next, { selectedElementIds: {}, selectedGroupIds: {} });
   };
 
   return (

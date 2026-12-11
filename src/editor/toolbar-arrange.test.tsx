@@ -11,10 +11,10 @@
  * limitations under the License.
  */
 
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 
 import { IllustrationConfig } from "../model/types";
-import { boardConfig, sceneOf } from "./arrange-ops.testing";
+import { boardConfig, groupedBoard, sceneOf } from "./arrange-ops.testing";
 import { SceneInput, modelFromScene } from "./model-from-scene";
 import { CANVAS_ID, labelIdOf } from "./scene-from-model";
 import { ToolbarArrange } from "./toolbar-arrange";
@@ -164,5 +164,58 @@ describe("ToolbarArrange", () => {
     await user.click(button("Ausrichten"));
     await user.click(button("Links ausrichten"));
     expect(element(canvas, "wire")).toMatchObject({ x: 200, y: 230, points: [[0, 0], [400, 90]] });
+  });
+
+  describe("mit Gruppen", () => {
+    /** a und c bilden die Gruppe g, gewählt wie in Excalidraw (`selectedGroupIds`). */
+    function grouped(groups: Record<string, true> = { g: true }): { canvas: FakeCanvas; config: IllustrationConfig } {
+      const config = groupedBoard({ a: ["g"], c: ["g"] });
+      const elements = sceneOf(config) as unknown as FakeElement[];
+      return { canvas: fakeCanvas(elements, { selectedElementIds: select("a", "c"), selectedGroupIds: groups }), config };
+    }
+
+    it("richtet eine gewählte Gruppe als Ganzes an der Zeichenfläche aus", async () => {
+      const { canvas, config } = grouped();
+      const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+      await user.click(button("Ausrichten"));
+      expect(button("Gleiche Breite")).toBeDisabled();
+      await user.click(button("Links ausrichten"));
+      expect([element(canvas, "a").x, element(canvas, "c").x]).toEqual([0, 300]);
+    });
+
+    it("folgt Excalidraws Gruppenwahl, auch wenn sich nur sie ändert", async () => {
+      const { canvas, config } = grouped({});
+      const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+      await user.click(button("Ausrichten"));
+      // In der bearbeiteten Gruppe zählen a und c einzeln: gleiche Breite geht.
+      expect(button("Gleiche Breite")).toBeEnabled();
+      act(() => canvas.change({ selectedGroupIds: { g: true } }));
+      expect(button("Gleiche Breite")).toBeDisabled();
+    });
+
+    it("dupliziert die Gruppe und wählt die Kopie als Gruppe", async () => {
+      const { canvas, config } = grouped();
+      const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+      await user.click(button("Duplizieren"));
+      expect(canvas.updateScene).toHaveBeenCalledTimes(1);
+      const copies = Object.keys(canvas.appState().selectedElementIds);
+      expect(copies).toHaveLength(2);
+      const groups = Object.keys(canvas.appState().selectedGroupIds as Record<string, true>);
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).not.toBe("g");
+      const model = modelOf(config, canvas);
+      for (const copy of copies) {
+        expect(model.layouts.desktop!.items.find((item) => item.id === copy)!.groupIds).toEqual(groups);
+      }
+    });
+
+    it("löscht die Gruppe und hebt auch die Gruppenwahl auf", async () => {
+      const { canvas, config } = grouped();
+      const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+      await user.click(button("Löschen"));
+      expect(live(canvas)).not.toContain("a");
+      expect(live(canvas)).not.toContain("c");
+      expect(canvas.appState()).toMatchObject({ selectedElementIds: {}, selectedGroupIds: {} });
+    });
   });
 });
