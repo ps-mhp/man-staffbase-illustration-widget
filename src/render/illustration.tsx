@@ -30,7 +30,7 @@ export function Illustration({ config }: { config: IllustrationConfig | null }):
   const choice = config === null ? null : chooseLayout(config, width);
 
   useEffect(() => {
-    ensureFontFaces();
+    void ensureFontFaces();
   }, []);
 
   let body: ReactElement;

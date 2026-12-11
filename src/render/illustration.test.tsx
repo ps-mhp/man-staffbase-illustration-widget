@@ -12,7 +12,7 @@
  */
 
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { sampleConfig } from "../model/config.testing";
 import { IllustrationConfig } from "../model/types";
@@ -57,10 +57,10 @@ describe("Illustration", () => {
     expect(screen.getByText("Noch keine Grafik angelegt.")).toBeInTheDocument();
   });
 
-  it("zeigt die Grafik und lädt die Schrift ins Dokument", () => {
+  it("zeigt die Grafik und lädt die Schrift ins Dokument", async () => {
     render(<Illustration config={sampleConfig()} />);
     expect(screen.getByRole("img", { name: "Aufbau einer Batterie" })).toBeInTheDocument();
-    expect(document.getElementById(FONT_STYLE_ID)).not.toBeNull();
+    await waitFor(() => expect(document.getElementById(FONT_STYLE_ID)).not.toBeNull());
   });
 
   it("wechselt nach der eigenen Breite auf Mobil", () => {

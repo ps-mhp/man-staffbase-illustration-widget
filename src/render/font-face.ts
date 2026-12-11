@@ -13,14 +13,24 @@
 
 import { ensureStyleElement } from "@shared/style-root";
 
-import fontsCss from "../styles/fonts.scss";
-
 export const FONT_STYLE_ID = "illustration-widget-fonts";
+
+let loading: Promise<void> | null = null;
 
 /**
  * `@font-face` in einem Shadow Root greift in Chrome nicht; die Schrift muss
- * ins Dokument (wie beim Icon-Font). Mehrfacher Aufruf ist harmlos.
+ * ins Dokument (wie beim Icon-Font). Die Schriftdateien stecken als data-URI
+ * im Stylesheet und kommen deshalb als eigener Chunk nach. Mehrfacher Aufruf
+ * ist harmlos.
  */
-export function ensureFontFaces(): void {
-  ensureStyleElement(null, FONT_STYLE_ID, fontsCss);
+export function ensureFontFaces(): Promise<void> {
+  loading ??= import(/* webpackChunkName: "illustration-fonts" */ "../styles/fonts.scss").then(
+    ({ default: css }) => ensureStyleElement(null, FONT_STYLE_ID, css),
+    (error: unknown) => {
+      // Beim nächsten Aufruf neu versuchen; ohne Schrift greift der Ersatz.
+      loading = null;
+      console.warn("[illustration-widget] Schrift konnte nicht geladen werden.", error);
+    },
+  );
+  return loading;
 }

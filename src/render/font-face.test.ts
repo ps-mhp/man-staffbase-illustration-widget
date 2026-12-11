@@ -14,9 +14,9 @@
 import { ensureFontFaces, FONT_STYLE_ID } from "./font-face";
 
 describe("ensureFontFaces", () => {
-  it("hängt @font-face einmal ins Dokument", () => {
-    ensureFontFaces();
-    ensureFontFaces();
+  it("hängt @font-face einmal ins Dokument", async () => {
+    await Promise.all([ensureFontFaces(), ensureFontFaces()]);
+    await ensureFontFaces();
     const styles = document.querySelectorAll(`#${FONT_STYLE_ID}`);
     expect(styles).toHaveLength(1);
     expect(styles[0]?.textContent).toContain("Man Europe Condensed");
