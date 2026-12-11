@@ -118,6 +118,54 @@ describe("modelFromScene", () => {
     ]);
   });
 
+  /**
+   * Wie Excalidraw einen freien Text auf seine Inhaltshöhe bringt (`refreshTextDimensions` beim
+   * Laden und nach dem Bearbeiten): die obere Kante bleibt, auch gedreht (`adjustXYWithRotation`, Seite „s“).
+   */
+  const shrunkLikeExcalidraw = (element: SceneInput, height: number): Partial<SceneInput> => {
+    const delta = (element.height - height) / 2;
+    return {
+      height,
+      x: element.x + delta * Math.sin(element.angle),
+      y: element.y + delta * (1 - Math.cos(element.angle)),
+    };
+  };
+
+  it("hält die Rahmenhöhe eines Textes und seine Lage, wenn Excalidraw ihn auf den Inhalt kürzt", () => {
+    // `title` ist um -26° gedreht und 60 hoch; Excalidraw zeigt nur die 30 px seines Textes.
+    const scene = sceneOf(config);
+    const title = scene.find((element) => element.id === "title")!;
+    const next = modelFromScene(config, "desktop", changed(scene, "title", shrunkLikeExcalidraw(title, 30)));
+    const item = next.layouts.desktop!.items.find((candidate) => candidate.id === "title")!;
+    expect(item.h).toBe(60);
+    expect(item.rotation).toBe(-26);
+    expect(item.x).toBeCloseTo(50, 1);
+    expect(item.y).toBeCloseTo(20, 1);
+  });
+
+  it("hält die Rahmenhöhe auch nach 90° Drehung aus der Leiste, ohne dass der Rahmen wandert", () => {
+    const turned: IllustrationConfig = {
+      ...config,
+      layouts: {
+        desktop: {
+          ...config.layouts.desktop!,
+          items: config.layouts.desktop!.items.map((item) => (item.id === "title" ? { ...item, rotation: 90 } : item)),
+        },
+      },
+    };
+    const scene = sceneOf(turned);
+    const title = scene.find((element) => element.id === "title")!;
+    const once = modelFromScene(turned, "desktop", changed(scene, "title", shrunkLikeExcalidraw(title, 20)));
+    expect(once.layouts.desktop!.items.find((item) => item.id === "title")).toEqual({
+      id: "title",
+      x: 50,
+      y: 20,
+      w: 300,
+      h: 60,
+      rotation: 90,
+    });
+  });
+
   it("färbt bei neuer Textfarbe alle Runs", () => {
     const next = modelFromScene(config, "desktop", changed(sceneOf(config), "title", { strokeColor: "#E40045" }));
     const runs = (next.elements.title as TextContent).paragraphs.flatMap((paragraph) => paragraph.runs);

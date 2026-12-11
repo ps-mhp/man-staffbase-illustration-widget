@@ -177,6 +177,24 @@ function readParagraphs(
   return paragraphsFromScene(text, element.strokeColor, baseline, styleName, styles.current);
 }
 
+/**
+ * Die Box eines freien Textes: Excalidraw kürzt ihn beim Laden und Bearbeiten
+ * auf die Höhe seines Inhalts und hält dabei die obere Kante, auch gedreht.
+ * Ein höherer Rahmen aus dem Modell (etwa aus InDesign, mit `vAlign`) bleibt
+ * mit derselben oberen Kante; ohne Drehung bleiben x und y, wie sie sind.
+ */
+function textFrame(element: SceneInput, previousItem: LayoutItem | undefined): Partial<LayoutItem> {
+  const height = round2(element.height);
+  if (previousItem === undefined || height > previousItem.h) return { h: height };
+  const reach = (previousItem.h - element.height) / 2;
+  const [cx, cy] = rotatePoint(
+    [element.x + element.width / 2, element.y + element.height / 2 + reach],
+    [element.x + element.width / 2, element.y + element.height / 2],
+    (element.angle * 180) / Math.PI,
+  );
+  return { x: round2(cx - element.width / 2), y: round2(cy - previousItem.h / 2), h: previousItem.h };
+}
+
 function textFrom(
   element: SceneInput,
   previous: ElementContent | undefined,
@@ -192,15 +210,8 @@ function textFrom(
     align: hAlignOf(element.textAlign),
     vAlign: prev?.vAlign ?? vAlignOf(element.verticalAlign),
   };
-  const height = round2(element.height);
   const scale = fontScaleOf(element.fontSize ?? 16, styleOf(styles.current, paragraphs[0]?.style));
-  return {
-    content,
-    item: itemOf(element, {
-      h: previousItem !== undefined && height <= previousItem.h ? previousItem.h : height,
-      ...withScale(scale),
-    }),
-  };
+  return { content, item: itemOf(element, { ...textFrame(element, previousItem), ...withScale(scale) }) };
 }
 
 /** `DEFAULT_PROPORTIONAL_RADIUS` in Excalidraw. */
