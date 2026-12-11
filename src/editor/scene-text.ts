@@ -65,6 +65,17 @@ export function readBaseline(customData: unknown): Paragraph[] | undefined {
 }
 
 /**
+ * Rahmenhöhe eines freien Textes aus `customData`: Excalidraw zeigt Text nur
+ * so hoch wie seinen Inhalt, eine Kopie behält so den Rahmen des Originals.
+ * `customData` kann aus der Zwischenablage stammen: nur positive Zahlen gelten.
+ */
+export function readFrameHeight(customData: unknown): number | undefined {
+  if (typeof customData !== "object" || customData === null) return undefined;
+  const height = (customData as { frameHeight?: unknown }).frameHeight;
+  return typeof height === "number" && Number.isFinite(height) && height > 0 ? height : undefined;
+}
+
+/**
  * Klartext und Farbe aus Excalidraw zurück in Absätze. Unveränderte Zeilen
  * behalten Format, Farben und Fett. Eine geänderte oder neue Zeile nimmt
  * Format, Farbe und Fett des ersten Runs der Zeile an ihrer Stelle (sonst der

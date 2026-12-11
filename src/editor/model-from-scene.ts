@@ -34,7 +34,7 @@ import {
 } from "../model/types";
 import { ADAPTIVE_RADIUS, DEFAULT_RADIUS, Point, isReservedId, rotatePoint } from "./scene-from-model";
 import { readIconDrawing } from "./scene-icon";
-import { ensureTextStyle, fontScaleOf, paragraphsFromScene, readBaseline, styleOf } from "./scene-text";
+import { ensureTextStyle, fontScaleOf, paragraphsFromScene, readBaseline, readFrameHeight, styleOf } from "./scene-text";
 
 /** Die Felder eines Excalidraw-Elements, die der Adapter liest. */
 export interface SceneInput {
@@ -180,19 +180,20 @@ function readParagraphs(
 /**
  * Die Box eines freien Textes: Excalidraw kürzt ihn beim Laden und Bearbeiten
  * auf die Höhe seines Inhalts und hält dabei die obere Kante, auch gedreht.
- * Ein höherer Rahmen aus dem Modell (etwa aus InDesign, mit `vAlign`) bleibt
- * mit derselben oberen Kante; ohne Drehung bleiben x und y, wie sie sind.
+ * Ein höherer Rahmen (`frame`: aus dem Modell, etwa aus InDesign mit `vAlign`,
+ * oder bei einer Kopie aus `customData`) bleibt mit derselben oberen Kante;
+ * ohne Drehung bleiben x und y, wie sie sind.
  */
-function textFrame(element: SceneInput, previousItem: LayoutItem | undefined): Partial<LayoutItem> {
+function textFrame(element: SceneInput, frame: number | undefined): Partial<LayoutItem> {
   const height = round2(element.height);
-  if (previousItem === undefined || height > previousItem.h) return { h: height };
-  const reach = (previousItem.h - element.height) / 2;
+  if (frame === undefined || height > frame) return { h: height };
+  const reach = (frame - element.height) / 2;
   const [cx, cy] = rotatePoint(
     [element.x + element.width / 2, element.y + element.height / 2 + reach],
     [element.x + element.width / 2, element.y + element.height / 2],
     (element.angle * 180) / Math.PI,
   );
-  return { x: round2(cx - element.width / 2), y: round2(cy - previousItem.h / 2), h: previousItem.h };
+  return { x: round2(cx - element.width / 2), y: round2(cy - frame / 2), h: frame };
 }
 
 function textFrom(
@@ -211,7 +212,8 @@ function textFrom(
     vAlign: prev?.vAlign ?? vAlignOf(element.verticalAlign),
   };
   const scale = fontScaleOf(element.fontSize ?? 16, styleOf(styles.current, paragraphs[0]?.style));
-  return { content, item: itemOf(element, { ...textFrame(element, previousItem), ...withScale(scale) }) };
+  const frame = previousItem?.h ?? readFrameHeight(element.customData);
+  return { content, item: itemOf(element, { ...textFrame(element, frame), ...withScale(scale) }) };
 }
 
 /** `DEFAULT_PROPORTIONAL_RADIUS` in Excalidraw. */

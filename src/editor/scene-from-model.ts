@@ -382,6 +382,8 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
               ),
               textAlign: text.align,
               verticalAlign: text.vAlign,
+              // Excalidraw zeigt den Text nur so hoch wie seinen Inhalt; Kopien behalten so den Rahmen.
+              customData: { paragraphs: text.paragraphs, frameHeight: item.h },
             },
             arrows,
           ),

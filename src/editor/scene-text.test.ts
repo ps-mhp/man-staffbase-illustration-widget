@@ -19,6 +19,7 @@ import {
   fontScaleOf,
   paragraphsFromScene,
   readBaseline,
+  readFrameHeight,
   shownColor,
 } from "./scene-text";
 
@@ -84,5 +85,13 @@ describe("Text zwischen Modell und Excalidraw", () => {
     expect(readBaseline({ paragraphs: title })).toEqual(title);
     expect(readBaseline(undefined)).toBeUndefined();
     expect(readBaseline({ paragraphs: "x" })).toBeUndefined();
+  });
+
+  it("liest die Rahmenhöhe aus customData, nur als positive Zahl", () => {
+    expect(readFrameHeight({ paragraphs: title, frameHeight: 120 })).toBe(120);
+    expect(readFrameHeight({ frameHeight: "120" })).toBeUndefined();
+    expect(readFrameHeight({ frameHeight: -5 })).toBeUndefined();
+    expect(readFrameHeight({ frameHeight: Number.POSITIVE_INFINITY })).toBeUndefined();
+    expect(readFrameHeight(null)).toBeUndefined();
   });
 });

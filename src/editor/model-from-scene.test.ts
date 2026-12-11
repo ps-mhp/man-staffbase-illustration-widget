@@ -166,6 +166,21 @@ describe("modelFromScene", () => {
     });
   });
 
+  it("gibt der Kopie eines Textrahmens dessen Rahmenhöhe (Duplizieren, Strg+D, Einfügen)", () => {
+    // Die Kopie hat noch keinen Modell-Eintrag; Excalidraw zeigt sie nur so hoch wie ihren Text.
+    const scene = sceneOf(config);
+    const title = scene.find((element) => element.id === "title")!;
+    const copy = { ...title, id: "copy", x: title.x + 10, y: title.y + 10 };
+    const next = modelFromScene(config, "desktop", [...scene, { ...copy, ...shrunkLikeExcalidraw(copy, 30) }]);
+    const item = next.layouts.desktop!.items.find((candidate) => candidate.id === "copy")!;
+    expect(item.h).toBe(60);
+    expect(item.x).toBeCloseTo(60, 1);
+    expect(item.y).toBeCloseTo(30, 1);
+    // Ohne Rahmen (etwa mit dem Text-Werkzeug gezeichnet) gilt die Höhe der Szene.
+    const drawn = raw({ id: "neu", type: "text", originalText: "Neu", fontSize: 16, height: 20 });
+    expect(modelFromScene(config, "desktop", [...scene, drawn]).layouts.desktop!.items.at(-1)).toMatchObject({ id: "neu", h: 20 });
+  });
+
   it("färbt bei neuer Textfarbe alle Runs", () => {
     const next = modelFromScene(config, "desktop", changed(sceneOf(config), "title", { strokeColor: "#E40045" }));
     const runs = (next.elements.title as TextContent).paragraphs.flatMap((paragraph) => paragraph.runs);

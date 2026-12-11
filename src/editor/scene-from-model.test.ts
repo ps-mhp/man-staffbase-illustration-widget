@@ -56,8 +56,12 @@ describe("sceneFromModel", () => {
       textAlign: "left",
       verticalAlign: "top",
       autoResize: false,
-      customData: { paragraphs: (config.elements.title as { paragraphs: unknown }).paragraphs },
+      customData: { paragraphs: (config.elements.title as { paragraphs: unknown }).paragraphs, frameHeight: 60 },
     });
+  });
+
+  it("gibt nur freiem Text die Rahmenhöhe mit, damit Kopien sie behalten", () => {
+    expect(byId(elements, "box__label").customData).not.toHaveProperty("frameHeight");
   });
 
   it("bildet Formen samt gebundener Beschriftung ab", () => {
