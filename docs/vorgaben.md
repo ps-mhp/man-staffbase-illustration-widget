@@ -65,15 +65,23 @@ gut aussieht, beachten Sie beim Anlegen der Grafik die folgenden Vorgaben.
 
 ## Was das Widget selbst abfängt
 
-- **Verkleinern bis 75 %.** Passt ein Text in der Sprache der Seite nicht in
-  seinen Rahmen, verkleinert das Widget seine Schrift schrittweise, höchstens
-  auf 75 %. Ein einzelnes Wort, das breiter als der Rahmen ist, zählt dabei
-  ebenso wie zu viele Zeilen.
+- **Verkleinern bis 75 %, nie unter 11 px.** Passt ein Text in der Sprache
+  der Seite nicht in seinen Rahmen, verkleinert das Widget seine Schrift
+  schrittweise, höchstens auf 75 %. Die kleinste Schrift des Textes bleibt
+  dabei auf dem Bildschirm mindestens 11 px groß; ist sie schon so klein,
+  wird nicht verkleinert. Ein einzelnes Wort, das breiter als der Rahmen
+  ist, zählt ebenso wie zu viele Zeilen.
 - **Silbentrennung.** Texte werden nach der Sprache des Inhalts getrennt.
-- **Nie abschneiden.** Was auch bei 75 % nicht passt, läuft sichtbar über
+- **Nie abschneiden.** Was auch verkleinert nicht passt, läuft sichtbar über
   den Rahmen hinaus, statt abgeschnitten zu werden. Es kann dann andere
-  Elemente überdecken; nur am rechten und linken Rand des Widgets wird
-  abgeschnitten, damit die Seite nicht seitlich scrollt.
+  Elemente überdecken. Auf der Seite wird nur am rechten und linken Rand
+  des Widgets abgeschnitten, damit die Seite nicht seitlich scrollt. In der
+  Vollbildansicht hat die Grafik ringsum einen Rand von 4 rem (64 px);
+  Überlauf nach oben oder links bleibt erreichbar, solange er in diesen Rand passt; weiter reichender wird
+  dort abgeschnitten.
+- **Hinweis in der Vorschau.** Die Vorschau im Editor umrandet verkleinerte
+  Texte gelb und überlaufende rot und nennt ihre Anzahl. Auf der Seite
+  erscheint davon nichts.
 - Das ersetzt keinen Puffer: Prüfen Sie die Grafik nach dem Import in den
   Ansichten **Desktop** und **Mobil** im Kopf des Fensters. Die Vorschau
   zeigt die Schrift der Seite, die Fläche des Editors nicht.
