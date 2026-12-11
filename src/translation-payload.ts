@@ -142,3 +142,10 @@ export function illustrationFromTranslated(html: string, config: IllustrationCon
     ),
   };
 }
+
+/** Nur das eigene Paket: ein Element mit `data-illustration="1"`, nicht bloß das Wort im Text. */
+export function isTranslatedIllustrationHtml(html: string): boolean {
+  if (!html.includes(MARKER)) return false;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  return doc.querySelector(`[${MARKER}="1"]`) !== null;
+}

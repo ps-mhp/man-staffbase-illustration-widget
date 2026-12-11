@@ -52,6 +52,13 @@ describe("removeInLayout", () => {
     expect(ids(config, "desktop")).toContain("box");
   });
 
+  it("hiddenIn liefert eine Kopie, die das Layout nicht verändert", () => {
+    const config = removeInLayout(createLayoutFrom(sampleConfig(), "mobile"), "mobile", "box");
+    hiddenIn(config, "mobile").push("fremd");
+    expect(hiddenIn(config, "mobile")).toEqual(["box"]);
+    expect(config.layouts.mobile?.hidden).toEqual(["box"]);
+  });
+
   it("löscht in der Basis endgültig", () => {
     const config = removeInLayout(withMobile(), "desktop", "box");
     expect(config.elements.box).toBeUndefined();

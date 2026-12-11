@@ -36,5 +36,6 @@ describe("illustrationTranslationProvider", () => {
 
   it("erkennt fremdes HTML", () => {
     expect(provider.acceptsTranslated("<p>Hallo</p>")).toBe(false);
+    expect(provider.acceptsTranslated("<p>data-illustration</p>")).toBe(false);
   });
 });

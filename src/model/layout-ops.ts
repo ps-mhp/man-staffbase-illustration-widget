@@ -43,7 +43,7 @@ export function createLayoutFrom(config: IllustrationConfig, breakpoint: Breakpo
 
 export function hiddenIn(config: IllustrationConfig, breakpoint: Breakpoint): string[] {
   if (breakpoint === config.base) return [];
-  return config.layouts[breakpoint]?.hidden ?? [];
+  return [...(config.layouts[breakpoint]?.hidden ?? [])];
 }
 
 /** Basis-Elemente, die im Layout weder stehen noch bewusst ausgeblendet sind. */

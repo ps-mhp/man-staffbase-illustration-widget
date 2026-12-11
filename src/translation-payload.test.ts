@@ -13,7 +13,7 @@
 
 import { emptyConfig } from "./model/config";
 import { sampleConfig } from "./model/config.testing";
-import { illustrationFromTranslated, illustrationToTranslatable } from "./translation-payload";
+import { illustrationFromTranslated, illustrationToTranslatable, isTranslatedIllustrationHtml } from "./translation-payload";
 
 describe("illustrationToTranslatable", () => {
   const html = illustrationToTranslatable(sampleConfig()) ?? "";
@@ -77,5 +77,17 @@ describe("illustrationFromTranslated", () => {
 
   it("lässt Fehlendes unverändert", () => {
     expect(illustrationFromTranslated('<div data-illustration="1"></div>', sampleConfig())).toEqual(sampleConfig());
+  });
+});
+
+describe("isTranslatedIllustrationHtml", () => {
+  it("erkennt das eigene Paket", () => {
+    expect(isTranslatedIllustrationHtml(illustrationToTranslatable(sampleConfig()) ?? "")).toBe(true);
+  });
+
+  it("lehnt HTML ab, das das Kennwort nur als Text oder mit anderem Wert trägt", () => {
+    expect(isTranslatedIllustrationHtml("<p>data-illustration</p>")).toBe(false);
+    expect(isTranslatedIllustrationHtml('<div data-illustration="0"><p>x</p></div>')).toBe(false);
+    expect(isTranslatedIllustrationHtml("<p>Hallo</p>")).toBe(false);
   });
 });

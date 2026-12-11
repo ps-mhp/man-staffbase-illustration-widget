@@ -14,7 +14,7 @@
 import { TranslationProvider } from "@shared/translation/carriers";
 
 import { ILLUSTRATION_ATTRIBUTE, ILLUSTRATION_WIDGET_TAG, parseConfig, serializeConfig } from "./model/config";
-import { illustrationFromTranslated, illustrationToTranslatable } from "./translation-payload";
+import { illustrationFromTranslated, illustrationToTranslatable, isTranslatedIllustrationHtml } from "./translation-payload";
 
 /** Texte aus dem Attribut `illustration`; Geometrie und Farben reisen nicht mit. */
 export const illustrationTranslationProvider: TranslationProvider = {
@@ -32,5 +32,5 @@ export const illustrationTranslationProvider: TranslationProvider = {
     return config === null ? null : serializeConfig(illustrationFromTranslated(html, config));
   },
 
-  acceptsTranslated: (html) => html.includes("data-illustration"),
+  acceptsTranslated: isTranslatedIllustrationHtml,
 };
