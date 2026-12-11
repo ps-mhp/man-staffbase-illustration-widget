@@ -156,6 +156,26 @@ describe("sceneFromModel", () => {
     expect(byId(scene, "photo").boundElements).toEqual([{ id: "arrow", type: "arrow" }]);
   });
 
+  it("trägt Gruppen und Sperre ein, auch an Beschriftung und Linien", () => {
+    const grouped: IllustrationConfig = {
+      ...config,
+      layouts: {
+        desktop: {
+          ...config.layouts.desktop!,
+          items: config.layouts.desktop!.items.map((item) =>
+            item.id === "box" || item.id === "arrow" ? { ...item, groupIds: ["inner", "outer"], locked: true } : item,
+          ),
+        },
+      },
+    };
+    const scene = sceneFromModel(grouped, "desktop").elements;
+    for (const id of ["box", "box__label", "arrow"]) {
+      expect(byId(scene, id)).toMatchObject({ groupIds: ["inner", "outer"], locked: true });
+    }
+    expect(byId(scene, "title")).toMatchObject({ groupIds: [], locked: false });
+    expect(byId(scene, CANVAS_ID)).toMatchObject({ groupIds: [], locked: true });
+  });
+
   it("liefert ohne Layout eine leere Szene", () => {
     expect(sceneFromModel(config, "mobile")).toEqual({ elements: [], images: [] });
   });

@@ -43,6 +43,21 @@ describe("IllustrationSvg", () => {
     expect(ids).toEqual(["photo", "box", "arrow", "title"]);
   });
 
+  it("ignoriert Gruppen und Sperre: dieselbe Zeichnung wie ohne", () => {
+    const plain = renderSvg().innerHTML;
+    const base = sampleConfig();
+    const grouped: IllustrationConfig = {
+      ...base,
+      layouts: {
+        desktop: {
+          ...desktopOf(base),
+          items: desktopOf(base).items.map((item) => ({ ...item, groupIds: ["g"], locked: true })),
+        },
+      },
+    };
+    expect(renderSvg(grouped).innerHTML).toBe(plain);
+  });
+
   it("dreht um den Mittelpunkt der Box", () => {
     const container = renderSvg();
     expect(container.querySelector('[data-id="title"]')).toHaveAttribute("transform", "rotate(-26 200 50)");

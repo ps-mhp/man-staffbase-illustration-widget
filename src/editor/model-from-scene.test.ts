@@ -57,6 +57,26 @@ describe("modelFromScene", () => {
     expect(sameConfig(modelFromScene(once, "desktop", sceneOf(once)), once)).toBe(true);
   });
 
+  it("liest Gruppen (innerste zuerst) und Sperre und lässt sie ohne Wert weg", () => {
+    const scene = sceneOf(config).map((element) =>
+      element.id === "box" || element.id === "box__label" || element.id === "arrow"
+        ? { ...element, groupIds: ["inner", "outer"], locked: true }
+        : element.id === "title"
+          ? { ...element, groupIds: ["outer"] }
+          : element,
+    );
+    const next = modelFromScene(config, "desktop", scene);
+    const item = (id: string) => next.layouts.desktop!.items.find((candidate) => candidate.id === id);
+    expect(item("box")).toMatchObject({ groupIds: ["inner", "outer"], locked: true });
+    expect(item("arrow")).toMatchObject({ groupIds: ["inner", "outer"], locked: true });
+    expect(item("title")).toMatchObject({ groupIds: ["outer"] });
+    expect(item("title")).not.toHaveProperty("locked");
+    expect(item("photo")).not.toHaveProperty("groupIds");
+    expect(item("photo")).not.toHaveProperty("locked");
+    // Rundweg Modell → Szene → Modell: stabil.
+    expect(sameConfig(modelFromScene(next, "desktop", sceneOf(next)), next)).toBe(true);
+  });
+
   it("übernimmt geänderten Text zeilenweise", () => {
     const next = modelFromScene(
       config,

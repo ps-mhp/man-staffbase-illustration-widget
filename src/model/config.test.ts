@@ -36,6 +36,30 @@ describe("serializeConfig / parseConfig", () => {
     expect(parseConfig(raw)).toBeNull();
   });
 
+  it("liest Altkonfigurationen ohne Gruppen, Sperre und Icons unverändert, version bleibt 1", () => {
+    const old = sampleConfig();
+    const parsed = parseConfig(serializeConfig(old));
+    expect(parsed).toEqual(old);
+    expect(parsed?.version).toBe(1);
+    expect(parsed?.layouts.desktop?.items.some((item) => "groupIds" in item || "locked" in item)).toBe(false);
+  });
+
+  it("hält Gruppen und Sperre im Rundlauf", () => {
+    const base = sampleConfig();
+    const config = {
+      ...base,
+      layouts: {
+        desktop: {
+          ...base.layouts.desktop!,
+          items: base.layouts.desktop!.items.map((item) =>
+            item.id === "box" || item.id === "photo" ? { ...item, groupIds: ["g1"], locked: true } : item,
+          ),
+        },
+      },
+    };
+    expect(parseConfig(serializeConfig(config))).toEqual(config);
+  });
+
   it("füllt fehlende Felder mit Vorgaben", () => {
     expect(parseConfig(JSON.stringify({ version: 1, elements: {}, layouts: {} }))).toEqual(emptyConfig());
     expect(emptyConfig().mobileBelow).toBe(DEFAULT_MOBILE_BELOW);

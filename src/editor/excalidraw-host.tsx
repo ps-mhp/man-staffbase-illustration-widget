@@ -127,22 +127,28 @@ function linearLabels(elements: readonly ExcalidrawElement[]): Map<string, strin
   return labels;
 }
 
-/** Fläche und Hintergrundbild sperrt der Host selbst. */
+/**
+ * Fläche und Hintergrundbild sperrt der Host selbst, auch nach Excalidraws
+ * „Alle entsperren“; sie gehören nie zu einer Gruppe.
+ */
 const LOCKED_BY_HOST: ReadonlySet<string> = new Set([CANVAS_ID, BG_IMAGE_ID]);
 
 /**
  * Was Excalidraws Eigenschaften erlauben, das Modell aber nicht speichert,
  * zurück auf das, was die Seite zeichnet. Ecken nur an Rechtecken,
  * gestrichelt nur an Linien und Pfeilen (gepunktet zeichnet die Seite gestrichelt).
+ * Gruppen und Sperre speichert das Modell (`LayoutItem`).
  */
 function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown> {
   const updates: Record<string, unknown> = {};
   if (element.opacity !== 100) updates.opacity = 100;
   if (element.fillStyle !== "solid") updates.fillStyle = "solid";
   if (element.roughness !== 0) updates.roughness = 0;
-  if (element.groupIds.length > 0) updates.groupIds = [];
   if (element.link !== null) updates.link = null;
-  if (element.locked && !LOCKED_BY_HOST.has(element.id)) updates.locked = false;
+  if (LOCKED_BY_HOST.has(element.id)) {
+    if (!element.locked) updates.locked = true;
+    if (element.groupIds.length > 0) updates.groupIds = [];
+  }
   if (element.roundness !== null && element.type !== "rectangle") updates.roundness = null;
   if (element.type === "image" && element.crop !== null) updates.crop = null;
   if ("elbowed" in element && element.elbowed) updates.elbowed = false;

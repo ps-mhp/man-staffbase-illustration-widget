@@ -253,7 +253,9 @@ describe("ExcalidrawCanvas", () => {
     fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
     const scene = sceneFromModel(config, "desktop").elements.map((element): SceneElement => {
       const changes: Record<string, Record<string, unknown>> = {
-        box: { opacity: 50, fillStyle: "hachure", roughness: 1, groupIds: ["g"], link: "https://x.example", locked: true, strokeStyle: "dashed" },
+        box: { opacity: 50, fillStyle: "hachure", roughness: 1, link: "https://x.example", strokeStyle: "dashed" },
+        // Etwa „Alle entsperren“ aus Excalidraws Kontextmenü: die Fläche sperrt der Host wieder.
+        [CANVAS_ID]: { locked: false, groupIds: ["g"] },
         arrow: { roundness: { type: 2 }, elbowed: true, endArrowhead: "dot", strokeStyle: "dotted" },
         photo: { crop: { x: 0, y: 0, width: 1, height: 1, naturalWidth: 1, naturalHeight: 1 }, roundness: { type: 3 } },
       };
@@ -268,16 +270,30 @@ describe("ExcalidrawCanvas", () => {
       opacity: 100,
       fillStyle: "solid",
       roughness: 0,
-      groupIds: [],
       link: null,
-      locked: false,
       strokeStyle: "solid",
       roundness: { type: 3, value: 4 },
     });
     expect(byId("arrow")).toMatchObject({ roundness: null, elbowed: false, endArrowhead: "triangle", strokeStyle: "dashed" });
     expect(byId("photo")).toMatchObject({ crop: null, roundness: null });
-    expect(byId(CANVAS_ID)).toMatchObject({ locked: true });
+    expect(byId(CANVAS_ID)).toMatchObject({ locked: true, groupIds: [] });
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("lässt Gruppen und Sperre stehen und meldet sie als Modell", () => {
+    const config = sampleConfig();
+    const { onChange } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    const scene = sceneFromModel(config, "desktop").elements.map((element): SceneElement =>
+      element.id === "box" || element.id === "box__label" || element.id === "photo"
+        ? { ...element, groupIds: ["g"], locked: element.id !== "photo", version: 1 }
+        : element,
+    );
+    sceneChange(scene);
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+    const items = (onChange.mock.calls[0][0] as IllustrationConfig).layouts.desktop!.items;
+    expect(items.find((item) => item.id === "box")).toMatchObject({ groupIds: ["g"], locked: true });
+    expect(items.find((item) => item.id === "photo")).toMatchObject({ groupIds: ["g"] });
   });
 
   it("lässt stehen, was das Modell speichert: gestrichelte Linien und Pfeilspitzen", () => {

@@ -98,7 +98,16 @@ interface Box {
 
 const boxOf = (item: LayoutItem): Box => ({ x: item.x, y: item.y, w: item.w, h: item.h });
 
-function common(id: string, type: string, box: Box, angle = 0): SceneElement {
+/** Gruppen und Sperre eines LayoutItems; Excalidraw gibt sie auch der gebundenen Beschriftung. */
+interface Membership {
+  groupIds: string[];
+  locked: boolean;
+}
+
+const NO_MEMBERSHIP: Membership = { groupIds: [], locked: false };
+const membershipOf = (item: LayoutItem): Membership => ({ groupIds: [...(item.groupIds ?? [])], locked: item.locked === true });
+
+function common(id: string, type: string, box: Box, angle = 0, membership: Membership = NO_MEMBERSHIP): SceneElement {
   return {
     id,
     type,
@@ -115,11 +124,11 @@ function common(id: string, type: string, box: Box, angle = 0): SceneElement {
     roughness: 0,
     opacity: 100,
     roundness: null,
-    groupIds: [],
+    groupIds: [...membership.groupIds],
     frameId: null,
     boundElements: null,
     link: null,
-    locked: false,
+    locked: membership.locked,
     isDeleted: false,
   };
 }
@@ -131,11 +140,12 @@ function textElement(
   paragraphs: readonly Paragraph[],
   styles: TextStyles,
   scale: number,
+  membership: Membership,
 ): SceneElement {
   const style = styleOf(styles, paragraphs[0]?.style);
   const text = editorText(paragraphs);
   return {
-    ...common(id, "text", box, angle),
+    ...common(id, "text", box, angle, membership),
     strokeColor: shownColor(paragraphs, styles),
     text,
     originalText: text,
@@ -164,8 +174,9 @@ function shapeElements(item: LayoutItem, content: ShapeContent, styles: TextStyl
     ...(label !== undefined ? [{ id: labelIdOf(item.id), type: "text" }] : []),
     ...arrows.map((id) => ({ id, type: "arrow" })),
   ];
+  const membership = membershipOf(item);
   const shape: SceneElement = {
-    ...common(item.id, SHAPE_TYPE[content.type], boxOf(item), angle),
+    ...common(item.id, SHAPE_TYPE[content.type], boxOf(item), angle, membership),
     backgroundColor: content.fill ?? "transparent",
     strokeColor: content.stroke ?? "transparent",
     strokeWidth: content.strokeWidth ?? 1,
@@ -185,7 +196,7 @@ function shapeElements(item: LayoutItem, content: ShapeContent, styles: TextStyl
   return [
     shape,
     {
-      ...textElement(labelIdOf(item.id), box, angle, label, styles, scale),
+      ...textElement(labelIdOf(item.id), box, angle, label, styles, scale, membership),
       textAlign: "center",
       verticalAlign: "middle",
       containerId: item.id,
@@ -207,12 +218,18 @@ function lineElement(item: LayoutItem, content: LineContent): SceneElement {
   const xs = points.map((point) => point[0]);
   const ys = points.map((point) => point[1]);
   return {
-    ...common(item.id, content.type, {
-      x: round2(x0),
-      y: round2(y0),
-      w: round2(Math.max(0, ...xs) - Math.min(0, ...xs)),
-      h: round2(Math.max(0, ...ys) - Math.min(0, ...ys)),
-    }),
+    ...common(
+      item.id,
+      content.type,
+      {
+        x: round2(x0),
+        y: round2(y0),
+        w: round2(Math.max(0, ...xs) - Math.min(0, ...xs)),
+        h: round2(Math.max(0, ...ys) - Math.min(0, ...ys)),
+      },
+      0,
+      membershipOf(item),
+    ),
     strokeColor: content.stroke,
     strokeWidth: content.strokeWidth,
     strokeStyle: content.dashed ? "dashed" : "solid",
@@ -225,9 +242,9 @@ function lineElement(item: LayoutItem, content: LineContent): SceneElement {
   };
 }
 
-function imageElement(id: string, box: Box, angle: number, src: string): SceneElement {
+function imageElement(id: string, box: Box, angle: number, src: string, membership: Membership = NO_MEMBERSHIP): SceneElement {
   return {
-    ...common(id, "image", box, angle),
+    ...common(id, "image", box, angle, membership),
     strokeColor: "transparent",
     fileId: src === "" ? null : src,
     status: "pending",
@@ -280,7 +297,15 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
         elements.push(
           withArrows(
             {
-              ...textElement(item.id, boxOf(item), angle, text.paragraphs, config.textStyles, item.fontScale ?? 1),
+              ...textElement(
+                item.id,
+                boxOf(item),
+                angle,
+                text.paragraphs,
+                config.textStyles,
+                item.fontScale ?? 1,
+                membershipOf(item),
+              ),
               textAlign: text.align,
               verticalAlign: text.vAlign,
             },
@@ -301,7 +326,7 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
       case "image": {
         const image: ImageContent = content;
         if (image.src !== "") urls.add(image.src);
-        elements.push(withArrows(imageElement(item.id, boxOf(item), angle, image.src), arrows));
+        elements.push(withArrows(imageElement(item.id, boxOf(item), angle, image.src, membershipOf(item)), arrows));
         break;
       }
     }

@@ -37,6 +37,26 @@ describe("createLayoutFrom", () => {
     expect(config.layouts.desktop!.items[0]!.x).toBe(100);
   });
 
+  it("übernimmt Gruppen und Sperre der Basis als eigene Kopie", () => {
+    const base = sampleConfig();
+    const grouped: IllustrationConfig = {
+      ...base,
+      layouts: {
+        desktop: {
+          ...base.layouts.desktop!,
+          items: base.layouts.desktop!.items.map((item) =>
+            item.id === "box" ? { ...item, groupIds: ["inner", "outer"], locked: true } : item,
+          ),
+        },
+      },
+    };
+    const config = createLayoutFrom(grouped, "mobile");
+    const box = config.layouts.mobile!.items.find((item) => item.id === "box")!;
+    expect(box).toMatchObject({ groupIds: ["inner", "outer"], locked: true });
+    box.groupIds!.push("fremd");
+    expect(grouped.layouts.desktop!.items.find((item) => item.id === "box")!.groupIds).toEqual(["inner", "outer"]);
+  });
+
   it("lässt ein vorhandenes Layout unverändert", () => {
     const config = withMobile();
     expect(createLayoutFrom(config, "mobile")).toBe(config);

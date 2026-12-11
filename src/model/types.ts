@@ -85,6 +85,10 @@ export interface LayoutItem {
   /** Grad, um den Mittelpunkt der Box */
   rotation: number;
   fontScale?: number;
+  /** Gruppen wie in Excalidraw, innerste zuerst; gehören zum Layout. Die Seite ignoriert sie. */
+  groupIds?: string[];
+  /** Im Editor gesperrt (nicht wähl- und verschiebbar). Die Seite ignoriert es. */
+  locked?: boolean;
 }
 
 export interface Layout {

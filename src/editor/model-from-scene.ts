@@ -45,6 +45,9 @@ export interface SceneInput {
   height: number;
   angle: number;
   isDeleted?: boolean;
+  /** Excalidraws Gruppen, innerste zuerst. */
+  groupIds?: readonly string[];
+  locked?: boolean;
   strokeColor: string;
   backgroundColor: string;
   strokeWidth: number;
@@ -125,6 +128,12 @@ const V_ALIGNS: readonly VAlign[] = ["top", "middle", "bottom"];
 const hAlignOf = (value: string | undefined): HAlign => H_ALIGNS.find((align) => align === value) ?? "left";
 const vAlignOf = (value: string | undefined): VAlign => V_ALIGNS.find((align) => align === value) ?? "top";
 
+/** Gruppen und Sperre fürs LayoutItem; ohne Wert weggelassen, damit alte Konfigurationen gleich bleiben. */
+const membershipOf = (element: SceneInput): Partial<LayoutItem> => ({
+  ...(element.groupIds !== undefined && element.groupIds.length > 0 ? { groupIds: [...element.groupIds] } : {}),
+  ...(element.locked === true ? { locked: true } : {}),
+});
+
 function itemOf(element: SceneInput, extra: Partial<LayoutItem> = {}): LayoutItem {
   return {
     id: element.id,
@@ -134,6 +143,7 @@ function itemOf(element: SceneInput, extra: Partial<LayoutItem> = {}): LayoutIte
     h: round2(element.height),
     rotation: degreesOf(element.angle),
     ...extra,
+    ...membershipOf(element),
   };
 }
 
@@ -291,7 +301,7 @@ function lineFrom(
     ...(startBinding !== undefined ? { startBinding } : {}),
     ...(endBinding !== undefined ? { endBinding } : {}),
   };
-  return { content, item: { id: element.id, x: round2(minX), y: round2(minY), w, h, rotation: 0 } };
+  return { content, item: { id: element.id, x: round2(minX), y: round2(minY), w, h, rotation: 0, ...membershipOf(element) } };
 }
 
 function imageFrom(
