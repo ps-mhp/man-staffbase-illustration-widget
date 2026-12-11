@@ -140,6 +140,7 @@ describe("IllustrationSvg – Einpassen", () => {
   let layout = false;
   let lines = 1.5;
   let svgWidth = 0;
+  let cssZoom = 1;
   let resolveFonts: () => void = () => undefined;
   const listeners = new Map<string, () => void>();
   const restore: Array<() => void> = [];
@@ -163,6 +164,7 @@ describe("IllustrationSvg – Einpassen", () => {
     layout = false;
     lines = 1.5;
     svgWidth = 0;
+    cssZoom = 1;
     listeners.clear();
     const fonts = {
       ready: new Promise<void>((resolve) => (resolveFonts = resolve)),
@@ -181,9 +183,16 @@ describe("IllustrationSvg – Einpassen", () => {
     });
     const rect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function (this: Element) {
-      return this instanceof SVGSVGElement ? ({ width: svgWidth } as DOMRect) : rect.call(this);
+      // Wie Chrome: getBoundingClientRect enthält CSS-`zoom`, clientWidth nicht.
+      return this instanceof SVGSVGElement ? ({ width: svgWidth * cssZoom } as DOMRect) : rect.call(this);
     };
     restore.push(() => (Element.prototype.getBoundingClientRect = rect));
+    const clientWidth = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
+    Object.defineProperty(SVGSVGElement.prototype, "clientWidth", { configurable: true, get: () => svgWidth });
+    restore.push(() => {
+      delete (SVGSVGElement.prototype as { clientWidth?: number }).clientWidth;
+      if (clientWidth) Object.defineProperty(Element.prototype, "clientWidth", clientWidth);
+    });
     fake(HTMLElement.prototype, "offsetHeight", function () {
       return this.classList.contains("illustration__content") ? contentHeight(this) : 0;
     });
@@ -244,6 +253,30 @@ describe("IllustrationSvg – Einpassen", () => {
     layout = true;
     await act(async () => resolveFonts());
     expect(headSize()).toBeCloseTo(22 * (11 / 14), 1);
+  });
+
+  it("rechnet mit der Breite ohne den zoom der Editor-Vorschau", async () => {
+    // Vorschau verkleinert das Gerät per `zoom: 0.5`; auf der Seite ist die Grafik 1000 px breit.
+    svgWidth = 1000;
+    cssZoom = 0.5;
+    lines = 5;
+    renderSvg();
+    layout = true;
+    await act(async () => resolveFonts());
+    expect(headSize()).toBeCloseTo(22 * (11 / 14), 1);
+  });
+
+  it("meldet nach dem Abbau keinen Zwischenstand mehr", async () => {
+    const onFitChange = jest.fn();
+    const config = sampleConfig();
+    const view = render(<IllustrationSvg config={config} layout={desktopOf(config)} onFitChange={onFitChange} />);
+    layout = true;
+    await act(async () => resolveFonts());
+    expect(onFitChange).toHaveBeenLastCalledWith({ shrunk: 1, overflowing: 0 });
+    onFitChange.mockClear();
+    view.unmount();
+    await act(async () => undefined);
+    expect(onFitChange).not.toHaveBeenCalled();
   });
 
   it("meldet verkleinerte und überlaufende Texte", async () => {

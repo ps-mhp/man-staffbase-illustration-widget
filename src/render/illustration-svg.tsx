@@ -202,7 +202,10 @@ function useMeasureVersion(svgRef: React.RefObject<SVGSVGElement | null>): [numb
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (svg === null) return undefined;
-    setWidth(Math.round(svg.getBoundingClientRect().width));
+    // clientWidth statt getBoundingClientRect: Letzteres enthält CSS-`zoom` von
+    // Vorfahren (Editor-Vorschau), clientWidth und ResizeObserver nicht
+    // (CSS Viewport 1, „zoom“). So gilt die 11-px-Grenze wie auf der Seite.
+    setWidth(svg.clientWidth);
     if (typeof ResizeObserver === "undefined") return undefined;
     let visible = true;
     const observer = new ResizeObserver(([entry]) => {
@@ -225,6 +228,15 @@ function useFitReport(onFitChange: ((summary: FitSummary) => void) | undefined) 
   const last = useRef<FitSummary | null>(null);
   const callback = useRef(onFitChange);
   callback.current = onFitChange;
+  // Nach dem Abbau (z. B. Wechsel Grafik ↔ Kachel) würden die Abmeldungen der
+  // Texte „0/0“ melden und den Stand der neuen Instanz überschreiben.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   return useCallback((id: string, fit: TextFit | null) => {
     if (fit === null) fits.current.delete(id);
@@ -238,6 +250,7 @@ function useFitReport(onFitChange: ((summary: FitSummary) => void) | undefined) 
         shrunk: all.filter((fit) => fit.factor < 1 && !fit.overflow).length,
         overflowing: all.filter((fit) => fit.overflow).length,
       };
+      if (!alive.current) return;
       if (last.current?.shrunk === summary.shrunk && last.current.overflowing === summary.overflowing) return;
       last.current = summary;
       callback.current?.(summary);
