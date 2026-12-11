@@ -33,27 +33,38 @@ function setup(canvas = fakeCanvas()) {
   );
 }
 
+/** Die Gruppen der Leiste in der Reihenfolge der Spec. */
+const SPEC_ORDER = ["Werkzeuge", "Stil", "Anordnen", "Einfügen", "Bausteine", "Ansicht"];
+
+/** Die Gruppen, die die Leiste direkt enthält, in DOM-Reihenfolge. */
+function topGroups(toolbar: HTMLElement): string[] {
+  return within(toolbar)
+    .getAllByRole("group")
+    .filter((group) => group.parentElement === toolbar)
+    .map((group) => group.getAttribute("aria-label") ?? "");
+}
+
 describe("EditorToolbar", () => {
   it("ist eine benannte Werkzeugleiste mit den Gruppen in der Reihenfolge der Spec", () => {
     setup();
-    const toolbar = screen.getByRole("toolbar", { name: "Zeichnen" });
-    const groups = within(toolbar)
-      .getAllByRole("group")
-      .filter((group) => group.parentElement === toolbar)
-      .map((group) => group.getAttribute("aria-label"));
-    // Anordnen, Einfügen und Bausteine folgen in späteren Phasen.
-    expect(groups).toEqual(["Werkzeuge", "Stil", "Ansicht"]);
+    const groups = topGroups(screen.getByRole("toolbar", { name: "Zeichnen" }));
+    // Gruppen, die (noch) nichts zeigen, fehlen; die übrigen stehen in der Reihenfolge der Spec.
+    expect(groups).toEqual(SPEC_ORDER.filter((name) => groups.includes(name)));
+    expect(groups).toEqual(expect.arrayContaining(["Werkzeuge", "Stil", "Anordnen", "Ansicht"]));
   });
 
   it("trennt die Gruppen und rückt die Ansicht nach rechts", () => {
     const { container } = setup();
     const toolbar = screen.getByRole("toolbar", { name: "Zeichnen" });
     const separators = Array.from(container.querySelectorAll(".illustration-toolbar__separator"));
-    expect(separators).toHaveLength(3);
+    // Ein Trennstrich vor jeder Gruppe; der letzte, vor der Ansicht, rückt nach rechts.
+    expect(separators).toHaveLength(topGroups(toolbar).length);
     expect(separators.every((separator) => separator.parentElement === toolbar)).toBe(true);
     expect(separators[0]).toBe(toolbar.firstElementChild);
-    expect(separators[2]).toHaveClass("illustration-toolbar__separator--end");
-    expect(separators[2].nextElementSibling).toHaveAttribute("aria-label", "Ansicht");
+    const last = separators[separators.length - 1]!;
+    expect(last).toHaveClass("illustration-toolbar__separator--end");
+    expect(last.nextElementSibling).toHaveAttribute("aria-label", "Ansicht");
+    expect(separators.filter((separator) => separator.classList.contains("illustration-toolbar__separator--end"))).toHaveLength(1);
   });
 
   it("liest den Zustand der Fläche selbst", () => {
