@@ -36,9 +36,10 @@
    **Hintergrundbild wählen** ein Hintergrundbild.
 3. Zeichnen Sie mit den Werkzeugen über der Fläche Rechtecke, Ellipsen,
    Rauten, Linien, Pfeile und Texte.
-4. Färben Sie die Auswahl über die Farbleiste über der Fläche: links
-   **Linie und Text** für Linien- und Textfarbe, rechts **Füllung**. Die
-   MAN-Farben stehen oben, jede andere Farbe lässt sich frei wählen.
+4. Färben Sie die Auswahl über die Farbleiste über der Fläche: das „A“
+   (Tooltip **Linie und Text**) für Linien- und Textfarbe, der Farbeimer
+   (Tooltip **Füllung**) für die Füllung. Die MAN-Farben stehen oben, jede
+   andere Farbe lässt sich frei wählen.
 5. Bilder fügen Sie über **Bild einfügen** ein oder ziehen sie aus der
    Mediathek auf die Fläche.
 6. Tragen Sie den **Alternativtext** ein, klicken Sie auf **Übernehmen** und
@@ -79,5 +80,6 @@
    Datei** mit **Datei wählen** zu.
 2. Lässt sich die IDML-Datei nicht lesen, exportieren Sie sie in InDesign
    erneut als IDML; eine `.indd`-Datei funktioniert nicht.
-3. Lädt der Editor nicht, schließen Sie das Fenster und öffnen Sie die
-   Einstellungen erneut; das Fenster bietet dann **Erneut versuchen** an.
+3. Lädt der Editor nicht, klicken Sie im Fenster auf **Erneut versuchen**.
+   Hilft das nicht, schließen Sie das Fenster und öffnen Sie die
+   Einstellungen erneut.

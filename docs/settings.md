@@ -14,6 +14,12 @@ Feld `illustration`.
 | Mitte | Die Reiter **Desktop** und **Mobil**, daneben die Farbleiste, **Bild einfügen** und **Aus InDesign importieren (.idml)**; darunter die Zeichenfläche mit den Werkzeugen. |
 | Rechts | **Einstellungen** des gewählten Layouts und der ganzen Grafik. |
 
+**Rückgängig** und **Wiederholen** im Kopf nehmen ganze Bearbeitungsschritte
+zurück, auch geänderte Einstellungen; Strg+Z auf der Fläche nimmt nur
+Zeichenschritte zurück. Beschriftungen in Formen erhalten bei jeder
+Aktualisierung der Fläche eine feste Kennung; ältere Strg+Z-Schritte für
+diese Beschriftungen wirken danach nicht mehr.
+
 ## Einstellungen rechts
 
 | Einstellung | Abschnitt | Beschreibung |
