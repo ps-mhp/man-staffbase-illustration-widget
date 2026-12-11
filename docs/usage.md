@@ -72,13 +72,15 @@ Alle Knöpfe der Leiste über der Fläche beschreibt die Seite
    ein Pfeil, den Sie mit **Pfeil** (A) von Form zu Form ziehen, dockt an.
 7. **Icons:** Klicken Sie in der Gruppe **Einfügen** auf **Icon einfügen**,
    suchen Sie ein Icon und fügen Sie es mit Doppelklick oder **Einfügen**
-   ein. Die Farbe ändern Sie über **Linie und Text**.
+   ein. Die Farbe ändern Sie über **Linie und Text**. Ist ein Icon gewählt,
+   tauschen Sie es über **Icon ersetzen** aus.
 8. **Bausteine:** Unter **Bausteine** fügen Sie fertige Vorlagen ein, etwa
    **Kennzahl**, **Schrittkette** oder **Zeitstrahl**. Ersetzen Sie die
    Platzhaltertexte: Ein Doppelklick wählt einen Teil, ein weiterer
    Doppelklick auf einen Text bearbeitet ihn.
 9. **Bilder:** Klicken Sie auf **Bild einfügen** und wählen Sie ein Bild aus
-   der Mediathek, oder ziehen Sie es aus der Mediathek auf die Fläche.
+   der Mediathek, oder ziehen Sie es aus der Mediathek auf die Fläche. Das
+   Bild ist danach gewählt.
 10. **Anordnen:** Wählen Sie mehrere Elemente mit Umschalt+Klick oder einem
     aufgezogenen Rahmen. In der Gruppe **Anordnen** richten Sie sie über
     **Ausrichten** aus oder verteilen sie gleichmäßig; **Ebene** legt
@@ -93,7 +95,7 @@ Alle Knöpfe der Leiste über der Fläche beschreibt die Seite
     speichern Sie die Seite.
 
 Einen Schritt nehmen Sie mit **Rückgängig** im Kopf des Fensters zurück.
-Strg+Z auf der Fläche nimmt eingefügte Icons, Bausteine und Bilder nicht
+Strg+Z auf der Fläche nimmt eingefügte oder ersetzte Icons, Bausteine und Bilder nicht
 zurück (siehe [Werkzeugleiste](toolbar.md)).
 
 ## Ein eigenes Mobil-Layout anlegen

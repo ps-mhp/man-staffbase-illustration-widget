@@ -16,7 +16,7 @@ Feld `illustration`.
 
 **Rückgängig** und **Wiederholen** im Kopf nehmen ganze Bearbeitungsschritte
 zurück, auch geänderte Einstellungen; Strg+Z auf der Fläche nimmt nur
-Zeichenschritte zurück. Eingefügte Icons, Bausteine und Bilder sowie
+Zeichenschritte zurück. Eingefügte oder ersetzte Icons, Bausteine und Bilder sowie
 **Textformat**, **Fett** und **Ausrichtung senkrecht** aus der Werkzeugleiste
 nimmt nur **Rückgängig** im Kopf zurück. Beschriftungen in Formen erhalten bei jeder
 Aktualisierung der Fläche eine feste Kennung; ältere Strg+Z-Schritte für

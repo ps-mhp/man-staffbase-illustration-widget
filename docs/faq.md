@@ -122,10 +122,11 @@ Hintergrundbild bleiben immer gesperrt.
 
 **Frage:** Wie tausche ich ein Icon aus?
 
-Antwort: Wählen Sie das Icon, klicken Sie in der Gruppe **Einfügen** auf
-**Icon einfügen** und wählen Sie ein anderes Icon. Es ersetzt das gewählte.
-Liegt das Icon in einer Gruppe, etwa in der **Icon-Kachel**, wählen Sie es
-zuerst mit Doppelklick einzeln.
+Antwort: Wählen Sie das Icon und klicken Sie in der Gruppe **Einfügen** auf
+**Icon ersetzen**. Wählen Sie ein anderes Icon und klicken Sie auf
+**Ersetzen**. Farbe, Lage, Höhe, Gruppe und Sperre bleiben. Liegt das Icon in
+einer Gruppe, etwa in der **Icon-Kachel**, wählen Sie es zuerst mit
+Doppelklick einzeln.
 
 **Frage:** Die Pfeilspitze lässt sich an meiner Linie nicht einschalten.
 
@@ -151,9 +152,15 @@ nicht.
 **Frage:** Strg+Z nimmt ein eingefügtes Icon oder einen Baustein nicht zurück.
 
 Antwort: Icons, Bausteine und Bilder fügt der Editor in die Grafik selbst
-ein, nicht als Zeichenschritt der Fläche. Das gilt auch für **Textformat**,
+ein, nicht als Zeichenschritt der Fläche; ebenso ersetzt er Icons. Das gilt auch für **Textformat**,
 **Fett** und **Ausrichtung senkrecht**. Nehmen Sie solche Schritte mit
 **Rückgängig** im Kopf des Fensters zurück.
+
+**Frage:** „Gleiche Höhe“ ändert einen Text nicht.
+
+Antwort: Ein freier Text ist immer so hoch wie seine Zeilen. **Gleiche
+Breite** wirkt dagegen: Der Text bricht in der neuen Breite um. Soll ein
+Text eine feste Höhe haben, setzen Sie ihn als Beschriftung in eine Form.
 
 **Frage:** Im Reiter „Mobil“ ist die Werkzeugleiste gesperrt.
 

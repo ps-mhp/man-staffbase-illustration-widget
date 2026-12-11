@@ -100,7 +100,8 @@ export function IllustrationEditorHelp(): ReactElement {
           <strong>Alle entsperren</strong>.
         </li>
         <li>
-          Eingefügte Icons, Bausteine und Bilder sowie Textformat, Fett und senkrechte Ausrichtung nimmt nur{" "}
+          Eingefügte oder ersetzte Icons, Bausteine und Bilder sowie Textformat, Fett und senkrechte Ausrichtung nimmt
+          nur{" "}
           <strong>Rückgängig</strong> im Kopf des Fensters zurück, nicht ⌘/Strg Z auf der Fläche.
         </li>
         <li>
