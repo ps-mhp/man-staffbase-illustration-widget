@@ -174,6 +174,27 @@ describe("ExcalidrawCanvas", () => {
     expect(update.elements.find((element) => element.id === CANVAS_ID)).toMatchObject({ width: 800 });
   });
 
+  it("gibt eingespielten Elementen eine Nonce nach Inhalt, damit Excalidraws Undo-Stand mitzieht", () => {
+    const config = sampleConfig();
+    const { rerender } = setup(config);
+    const initial = (mockState.props.initialData as { elements: SceneElement[] }).elements;
+    rerender(setCanvasSize(config, "desktop", { width: 800 }));
+    const pushed = (mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[] }).elements;
+    const nonceOf = (elements: SceneElement[], id: string) => elements.find((element) => element.id === id)?.versionNonce;
+    for (const element of pushed) expect(element.versionNonce).toEqual(expect.any(Number));
+    expect(pushed.every((element) => element.versionNonce !== 0)).toBe(true);
+    expect(nonceOf(pushed, CANVAS_ID)).not.toBe(nonceOf(initial, CANVAS_ID));
+    expect(nonceOf(pushed, "title")).toBe(nonceOf(initial, "title"));
+  });
+
+  it("spielt nichts ein, wenn sich nur Felder außerhalb der Szene ändern", () => {
+    const config = sampleConfig();
+    const { rerender } = setup(config);
+    const alt = { ...config.elements.photo!, alt: "Anders" };
+    rerender({ ...config, altText: "Neu", fallback: "link", mobileBelow: 480, elements: { ...config.elements, photo: alt } });
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+  });
+
   it("spielt ein Modell, das sich vor dem Laden geändert hat, erst nach dem Laden der Szene ein", () => {
     mockState.delayed = true;
     const config = sampleConfig();

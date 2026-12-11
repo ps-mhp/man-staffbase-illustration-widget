@@ -32,7 +32,7 @@ import type { AppState, BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawProps
 
 import { Breakpoint, IllustrationConfig } from "../model/types";
 import { ColorTarget, ColorableElement, colorUpdates } from "./editor-ops";
-import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig } from "./model-from-scene";
+import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig, stable } from "./model-from-scene";
 import { Scene, filesFor, sceneFromModel } from "./scene-from-model";
 
 export interface ExcalidrawCanvasProps {
@@ -68,11 +68,27 @@ const INITIAL_APP_STATE: Partial<AppState> = {
   viewBackgroundColor: "#F1F5F9",
 };
 
+/** FNV-1a über den Inhalt ohne Versionsfelder; 31 Bit wie Excalidraws `randomInteger`, nie 0. */
+function contentNonce(element: ExcalidrawElement): number {
+  const text = stable({ ...element, version: 0, versionNonce: 0, updated: 0 });
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 1 || 1;
+}
+
+/**
+ * Excalidraws Store übernimmt ein Element nur bei neuer `versionNonce` in
+ * seinen Undo-Stand; `restoreElements` setzt sie auf 0. Die Nonce nach Inhalt
+ * lässt unveränderte Elemente unverändert.
+ */
 const sceneElements = (scene: Scene): ExcalidrawElement[] =>
   restoreElements(scene.elements as unknown as ExcalidrawElement[], null, {
     refreshDimensions: true,
     repairBindings: true,
-  });
+  }).map((element) => ({ ...element, versionNonce: contentNonce(element) }));
 
 /** Die URL steht als dataURL; Excalidraw setzt sie nur als `img.src`. */
 const sceneFiles = (scene: Scene): BinaryFileData[] => filesFor(scene.images) as unknown as BinaryFileData[];
@@ -148,6 +164,8 @@ export function ExcalidrawCanvas({
   /** `shown`, wie `modelFromScene` es aus der Szene liest. */
   const normalized = useRef(config);
   const version = useRef(0);
+  /** `sceneFromModel` des zuletzt eingespielten oder vom Nutzer erzeugten Modells, als `stable`. */
+  const sceneKey = useRef("");
   const touched = useRef(false);
   const selection = useRef("");
   /** Alle in dieser Sitzung gesehenen Medien-URLs. */
@@ -161,6 +179,7 @@ export function ExcalidrawCanvas({
     collectSources(config, knownSrcs.current);
     const scene = sceneFromModel(config, breakpoint);
     const elements = sceneElements(scene);
+    sceneKey.current = stable(scene);
     normalized.current = modelFromScene(config, breakpoint, asInput(elements), knownSrcs.current);
     version.current = getSceneVersion(elements);
     return {
@@ -174,12 +193,17 @@ export function ExcalidrawCanvas({
   const push = useCallback(
     (api: ExcalidrawImperativeAPI, next: IllustrationConfig) => {
       const scene = sceneFromModel(next, breakpoint);
+      const key = stable(scene);
       const elements = sceneElements(scene);
-      api.addFiles(sceneFiles(scene));
-      api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+      // Etwa Alternativtext, Darstellung oder Mobil-Schwelle: die Szene bleibt, wie sie ist.
+      if (key !== sceneKey.current) {
+        api.addFiles(sceneFiles(scene));
+        api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+        version.current = getSceneVersion(elements);
+        sceneKey.current = key;
+      }
       shown.current = next;
       normalized.current = modelFromScene(next, breakpoint, asInput(elements), knownSrcs.current);
-      version.current = getSceneVersion(elements);
     },
     [breakpoint],
   );
@@ -231,6 +255,7 @@ export function ExcalidrawCanvas({
       if (sameConfig(next, normalized.current) || sameConfig(next, shown.current)) return;
       shown.current = next;
       normalized.current = next;
+      sceneKey.current = stable(sceneFromModel(next, breakpoint));
       callbacks.current.onChange(next);
     },
     [breakpoint],
