@@ -156,11 +156,14 @@ ein, nicht als Zeichenschritt der Fläche; ebenso ersetzt er Icons. Das gilt auc
 **Fett** und **Ausrichtung senkrecht**. Nehmen Sie solche Schritte mit
 **Rückgängig** im Kopf des Fensters zurück.
 
-**Frage:** „Gleiche Höhe“ ändert einen Text nicht.
+**Frage:** Ein Textrahmen aus InDesign wirkt auf der Fläche niedriger als auf der Seite.
 
-Antwort: Ein freier Text ist immer so hoch wie seine Zeilen. **Gleiche
-Breite** wirkt dagegen: Der Text bricht in der neuen Breite um. Soll ein
-Text eine feste Höhe haben, setzen Sie ihn als Beschriftung in eine Form.
+Antwort: Beim Öffnen zeigt die Fläche einen freien Text nur so hoch wie
+seine Zeilen. Die Höhe seines Rahmens bleibt trotzdem gespeichert, und die
+Seite richtet den Text darin aus (**Ausrichtung senkrecht**). Der Rahmen
+bleibt auch beim Verschieben, Drehen, Duplizieren und bei **Gleiche Breite**
+erhalten; der Text bricht dann nur neu um. **Gleiche Höhe** macht einen Text
+so hoch wie das höchste gewählte Element.
 
 **Frage:** Im Reiter „Mobil“ ist die Werkzeugleiste gesperrt.
 

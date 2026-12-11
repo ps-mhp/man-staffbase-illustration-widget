@@ -74,9 +74,9 @@ Grenzen:
 | **Ebene** (Menü) | – | **Ganz nach vorn**, **Eine Ebene nach vorn**, **Eine Ebene zurück**, **Ganz nach hinten**. Zeichenfläche und Hintergrundbild bleiben immer ganz hinten. |
 | **Ausrichten** (Menü) | Strg+Umschalt+Pfeiltaste | **Links**, **Waagerecht mittig**, **Rechts**, **Oben**, **Senkrecht mittig**, **Unten ausrichten**. Mehrere Elemente richten sich aneinander aus, ein einzelnes Element oder eine einzelne Gruppe an der Zeichenfläche. Die Kürzel gelten für links, rechts, oben und unten. |
 | **Waagerecht verteilen**, **Senkrecht verteilen** (im Menü Ausrichten) | Alt+H, Alt+V | Gleiche Abstände zwischen den Elementen, ab drei Elementen. |
-| **Gleiche Breite**, **Gleiche Höhe** (im Menü Ausrichten) | – | Alle gewählten Formen, Bilder und Texte werden so breit bzw. hoch wie das größte. Die linke obere Ecke bleibt stehen. Texte brechen sofort neu um. Ein freier Text bleibt so hoch wie seine Zeilen; **Gleiche Höhe** ändert ihn deshalb nicht. |
+| **Gleiche Breite**, **Gleiche Höhe** (im Menü Ausrichten) | – | Alle gewählten Formen, Bilder und Texte werden so breit bzw. hoch wie das größte. Die linke obere Ecke bleibt stehen. Texte brechen sofort in der neuen Breite um und behalten ihren Rahmen; **Gleiche Höhe** macht auch einen freien Text höher. |
 | **Um 90° drehen** | – | Im Uhrzeigersinn. Ein Element dreht um seine Mitte, eine Gruppe um ihre Mitte, mehrere Elemente gemeinsam um die Mitte der Auswahl. |
-| **Duplizieren** | Strg+D | Kopie 10 px versetzt; danach ist die Kopie gewählt. |
+| **Duplizieren** | Strg+D | Kopie 10 px versetzt; danach ist die Kopie gewählt. Kopierte Texte behalten die Höhe ihres Rahmens. |
 | **Löschen** | Entf | Löscht die Auswahl. Im Reiter **Mobil** blendet es die Elemente nur auf Mobil aus. |
 
 Dabei gilt:
