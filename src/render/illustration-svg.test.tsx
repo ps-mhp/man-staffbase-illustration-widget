@@ -104,6 +104,30 @@ describe("IllustrationSvg", () => {
     expect(arrow?.querySelector("polygon")).toHaveAttribute("points", "400,150 392,154 392,146");
   });
 
+  it("zeichnet rechtwinklige Verbinder als Polylinie mit runden Ecken wie Excalidraw", () => {
+    const config = sampleConfig();
+    config.elements.arrow = {
+      type: "arrow",
+      points: [[0, 0], [0.5, 0], [0.5, 1], [1, 1]],
+      stroke: "#303C49",
+      strokeWidth: 2,
+      endArrow: true,
+      routing: "elbow",
+    };
+    const arrow = renderSvg(config).querySelector('[data-id="arrow"]');
+    // Box 300,140 100×20: Ecken bei (350,140) und (350,160); 20 px senkrecht → Radius 10.
+    expect(arrow?.querySelector("path")).toHaveAttribute("d", "M300 140 L340 140 Q350 140 350 150 Q350 160 360 160 L400 160");
+    // Die Spitze folgt der letzten Strecke.
+    expect(arrow?.querySelector("polygon")).toHaveAttribute("points", "400,160 392,164 392,156");
+  });
+
+  it("zeichnet gerade Verbinder mit mehreren Punkten weiter mit Ecken", () => {
+    const config = sampleConfig();
+    config.elements.arrow = { type: "line", points: [[0, 0], [0.5, 1], [1, 0]], stroke: "#303C49", strokeWidth: 2 };
+    const arrow = renderSvg(config).querySelector('[data-id="arrow"]');
+    expect(arrow?.querySelector("path")).toHaveAttribute("d", "M300 140 L350 160 L400 140");
+  });
+
   it("zeichnet Bilder nur mit Quelle", () => {
     expect(renderSvg().querySelector('[data-id="photo"] image')).toHaveAttribute("href", "https://cdn.example/zelle.png");
     const config = sampleConfig();

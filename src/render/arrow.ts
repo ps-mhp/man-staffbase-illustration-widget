@@ -33,3 +33,47 @@ export function arrowHead(tip: Vec, from: Vec, size: number): string {
   const points: Vec[] = [tip, [baseX + offX, baseY + offY], [baseX - offX, baseY - offY]];
   return points.map(([x, y]) => `${round2(x) + 0},${round2(y) + 0}`).join(" ");
 }
+
+/** Excalidraws Eckenradius rechtwinkliger Pfeile (`generateElbowArrowShape(points, 16)`). */
+export const ELBOW_RADIUS = 16;
+
+const formatPoint = ([x, y]: Vec): string => `${round2(x) + 0} ${round2(y) + 0}`;
+
+/** `point` um `distance` in Richtung `toward` verschoben. */
+function toward(point: Vec, target: Vec, distance: number): Vec {
+  const length = Math.hypot(target[0] - point[0], target[1] - point[1]);
+  if (length === 0) return point;
+  const ratio = distance / length;
+  return [point[0] + (target[0] - point[0]) * ratio, point[1] + (target[1] - point[1]) * ratio];
+}
+
+/**
+ * Pfad (`<path d>`) eines rechtwinkligen Verbinders, wie Excalidraw ihn
+ * zeichnet: gerade Strecken, jede Ecke als Viertelbogen (quadratische
+ * Bézierkurve) mit höchstens `radius`, an kurzen Strecken höchstens deren
+ * halber Länge.
+ */
+export function elbowPath(points: readonly Vec[], radius: number = ELBOW_RADIUS): string {
+  const [first] = points;
+  if (first === undefined) return "";
+  const parts = [`M${formatPoint(first)}`];
+  let at = first;
+  for (let index = 1; index < points.length - 1; index++) {
+    const previous = points[index - 1]!;
+    const corner = points[index]!;
+    const next = points[index + 1]!;
+    const size = Math.min(
+      radius,
+      Math.hypot(corner[0] - previous[0], corner[1] - previous[1]) / 2,
+      Math.hypot(next[0] - corner[0], next[1] - corner[1]) / 2,
+    );
+    const before = toward(corner, previous, size);
+    const after = toward(corner, next, size);
+    if (formatPoint(before) !== formatPoint(at)) parts.push(`L${formatPoint(before)}`);
+    parts.push(`Q${formatPoint(corner)} ${formatPoint(after)}`);
+    at = after;
+  }
+  const last = points.at(-1)!;
+  if (points.length > 1) parts.push(`L${formatPoint(last)}`);
+  return parts.join(" ");
+}

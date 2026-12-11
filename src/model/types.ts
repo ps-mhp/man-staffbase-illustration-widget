@@ -64,6 +64,12 @@ export interface LineContent {
   endArrow?: boolean;
   startBinding?: string;
   endBinding?: string;
+  /**
+   * Verlauf: gerade Strecken zwischen den Punkten oder rechtwinklig (nur
+   * Pfeile, wie Excalidraw `elbowed`; die Ecken stehen in `points`, die Seite
+   * rundet sie wie Excalidraw). Fehlt der Wert, ist der Verbinder gerade.
+   */
+  routing?: "straight" | "elbow";
 }
 
 export interface ImageContent {

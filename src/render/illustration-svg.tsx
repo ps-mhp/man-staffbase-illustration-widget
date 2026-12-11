@@ -37,7 +37,7 @@ import {
   TextStyle,
   VAlign,
 } from "../model/types";
-import { arrowHead, Vec } from "./arrow";
+import { arrowHead, elbowPath, Vec } from "./arrow";
 import { fitTextScale, minTextFit, TextFit, TextMeasure } from "./text-fit";
 import { paragraphStyle, runStyle } from "./text-style";
 
@@ -289,7 +289,10 @@ function Line({ item, line }: { item: LayoutItem; line: LineContent }): ReactEle
   const beforeLast = points.at(-2);
   if (first === undefined || second === undefined || last === undefined || beforeLast === undefined) return null;
 
-  const d = points.map(([x, y], index) => `${index === 0 ? "M" : "L"}${x} ${y}`).join(" ");
+  const d =
+    line.routing === "elbow"
+      ? elbowPath(points)
+      : points.map(([x, y], index) => `${index === 0 ? "M" : "L"}${x} ${y}`).join(" ");
   const size = Math.max(6, line.strokeWidth * 4);
   const dash = line.dashed ? `${line.strokeWidth * 3} ${line.strokeWidth * 2}` : undefined;
   return (

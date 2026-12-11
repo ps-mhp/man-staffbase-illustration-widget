@@ -11,7 +11,7 @@
  * limitations under the License.
  */
 
-import { arrowHead } from "./arrow";
+import { arrowHead, elbowPath } from "./arrow";
 
 describe("arrowHead", () => {
   it("zeigt in Richtung der Linie", () => {
@@ -21,5 +21,23 @@ describe("arrowHead", () => {
 
   it("übersteht gleiche Punkte", () => {
     expect(arrowHead([5, 5], [5, 5], 4)).toBe("5,5 1,7 1,3");
+  });
+});
+
+describe("elbowPath", () => {
+  it("rundet Ecken wie Excalidraw mit höchstens 16 px", () => {
+    expect(elbowPath([[0, 0], [100, 0], [100, 80]], 16)).toBe("M0 0 L84 0 Q100 0 100 16 L100 80");
+  });
+
+  it("nimmt an kurzen Strecken höchstens die halbe Länge", () => {
+    expect(elbowPath([[0, 0], [10, 0], [10, 40], [50, 40]], 16)).toBe("M0 0 L5 0 Q10 0 10 5 L10 24 Q10 40 26 40 L50 40");
+  });
+
+  it("zeichnet zwei Punkte als gerade Strecke", () => {
+    expect(elbowPath([[0, 0], [40, 0]], 16)).toBe("M0 0 L40 0");
+  });
+
+  it("rundet in jede Richtung", () => {
+    expect(elbowPath([[100, 100], [100, 20], [0, 20]], 16)).toBe("M100 100 L100 36 Q100 20 84 20 L0 20");
   });
 });
