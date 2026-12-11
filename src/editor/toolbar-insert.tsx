@@ -11,8 +11,221 @@
  * limitations under the License.
  */
 
-/** Einfügen: Icons, Gruppieren, Sperren. Platzhalter bis Phase D. */
+/**
+ * Einfügen: Icon aus der Icon-Bibliothek, Gruppieren / Gruppe lösen und
+ * Sperren. Gruppen und Sperre gehen wie Excalidraws Kürzel über die Fläche
+ * (`insert-ops.ts`, ein Undo-Schritt); der Host liest sie ins Modell. Icons
+ * gehen über das Modell (`addIcon`) und nehmen ihre Zeichnung mit.
+ */
 
-import { ToolbarGroupComponent } from "./toolbar-state";
+import React, { CSSProperties, ReactElement, useEffect, useState } from "react";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { Button } from "@man/config-ui/primitives/button";
+import { ToolButton } from "@man/config-ui/toolbar/tool-button";
+import { ToolMenu } from "@man/config-ui/toolbar/tool-menu";
+import { IconExplorer } from "@shared/icons/icon-explorer";
+import { rememberIcon } from "@shared/icons/recent-icons";
+import { Group, LockKeyhole, LockKeyholeOpen, Plus, Shapes, Ungroup } from "lucide-react";
 
-export const ToolbarInsert: ToolbarGroupComponent = () => null;
+import { addIcon, newElementId } from "./editor-ops";
+import { iconContentFor } from "./icon-drawing";
+import {
+  GroupableElement,
+  SelectedIds,
+  groupStateOf,
+  groupedScene,
+  iconColorOf,
+  insertCenter,
+  lockStateOf,
+  lockedScene,
+  newGroupId,
+  ungroupedScene,
+  unlockAllScene,
+  userLockedCount,
+} from "./insert-ops";
+import { ToolbarGroup } from "./toolbar-group";
+import { ToolbarGroupProps } from "./toolbar-state";
+
+/** Was die Gruppe außer `CanvasState` von der Fläche braucht. */
+interface SceneExtras {
+  /** Excalidraws gewählte Gruppen. */
+  selectedGroupIds: SelectedIds;
+  /** Vom Nutzer gesperrte Elemente; sie lassen sich auf der Fläche nicht mehr anklicken. */
+  userLocked: number;
+  key: string;
+}
+
+const NO_EXTRAS: SceneExtras = { selectedGroupIds: {}, userLocked: 0, key: "" };
+
+const asGroupable = (elements: readonly ExcalidrawElement[]): readonly GroupableElement[] =>
+  elements as unknown as readonly GroupableElement[];
+
+function extrasOf(elements: readonly ExcalidrawElement[], appState: Pick<AppState, "selectedGroupIds">): SceneExtras {
+  const groups = appState.selectedGroupIds ?? {};
+  const chosen = Object.keys(groups).filter((groupId) => groups[groupId] === true).sort();
+  const userLocked = userLockedCount(asGroupable(elements));
+  return {
+    selectedGroupIds: Object.fromEntries(chosen.map((groupId) => [groupId, true])),
+    userLocked,
+    key: `${chosen.join(",")}|${userLocked}`,
+  };
+}
+
+/** Gewählte Gruppen und Gesperrtes, laufend über `api.onChange` wie `useCanvasState`. */
+function useSceneExtras(api: ExcalidrawImperativeAPI | null): SceneExtras {
+  const [held, setHeld] = useState<{ api: ExcalidrawImperativeAPI | null; extras: SceneExtras }>({
+    api: null,
+    extras: NO_EXTRAS,
+  });
+  useEffect(() => {
+    if (api === null) return undefined;
+    const read = (elements: readonly ExcalidrawElement[], appState: Pick<AppState, "selectedGroupIds">): void =>
+      setHeld((current) => {
+        const next = extrasOf(elements, appState);
+        return current.api === api && current.extras.key === next.key ? current : { api, extras: next };
+      });
+    read(api.getSceneElementsIncludingDeleted(), api.getAppState());
+    return api.onChange(read);
+  }, [api]);
+  return api !== null && held.api === api ? held.extras : NO_EXTRAS;
+}
+
+/** Spielt geänderte Elemente als ein Undo-Schritt ein, wie Excalidraws Aktionen. */
+function applyScene(
+  api: ExcalidrawImperativeAPI,
+  elements: readonly GroupableElement[],
+  appState?: Partial<Pick<AppState, "selectedGroupIds" | "selectedElementIds">>,
+): void {
+  api.updateScene({
+    elements: elements as unknown as ExcalidrawElement[],
+    ...(appState === undefined ? {} : { appState: appState as AppState }),
+    captureUpdate: "IMMEDIATELY",
+  });
+}
+
+const sceneOf = (api: ExcalidrawImperativeAPI): readonly GroupableElement[] =>
+  asGroupable(api.getSceneElementsIncludingDeleted());
+
+function group(api: ExcalidrawImperativeAPI): void {
+  const appState = api.getAppState();
+  const result = groupedScene(sceneOf(api), appState.selectedElementIds, newGroupId(), appState.editingGroupId);
+  if (result !== null) applyScene(api, result.elements, { selectedGroupIds: result.selectedGroupIds });
+}
+
+function ungroup(api: ExcalidrawImperativeAPI): void {
+  const appState = api.getAppState();
+  const result = ungroupedScene(sceneOf(api), appState.selectedElementIds, appState.selectedGroupIds ?? {});
+  if (result !== null) applyScene(api, result.elements, { selectedGroupIds: result.selectedGroupIds });
+}
+
+/** Breite und Höhe des Icon Explorers im Aufklappfenster; „Einfügen“ klebt unten. */
+const PICKER_STYLE: CSSProperties = { width: 360, maxHeight: "min(480px, 70vh)", overflowY: "auto" };
+
+/** Der Icon Explorer im Aufklappfenster: Klick wählt, Doppelklick oder „Einfügen“ fügt ein. */
+function IconPicker({ onInsert }: { onInsert: (id: string) => void }): ReactElement {
+  const [selected, setSelected] = useState<string | undefined>(undefined);
+  return (
+    <div style={PICKER_STYLE} data-testid="illustration-icon-picker">
+      <IconExplorer
+        selected={selected}
+        onSelect={setSelected}
+        onActivate={onInsert}
+        hint="Klick wählt · Doppelklick fügt ein"
+        bottom={
+          <Button size="sm" className="w-full" disabled={selected === undefined} onClick={() => selected !== undefined && onInsert(selected)}>
+            <Plus aria-hidden />
+            Einfügen
+          </Button>
+        }
+      />
+    </div>
+  );
+}
+
+export function ToolbarInsert({ api, state, config, breakpoint, update }: ToolbarGroupProps): ReactElement {
+  const extras = useSceneExtras(api);
+  const off = api === null;
+  const selected = asGroupable(state.selected);
+  const groups = groupStateOf(selected, extras.selectedGroupIds);
+  const lock = lockStateOf(selected);
+
+  /** Neues Icon in der Mitte des sichtbaren Bereichs (sonst des Layouts), in der zuletzt gewählten Linienfarbe. */
+  const insertIcon = (iconId: string): void => {
+    const layout = config.layouts[breakpoint];
+    if (api === null || layout === undefined) return;
+    const appState = api.getAppState();
+    const content = iconContentFor(iconId, iconColorOf(appState.currentItemStrokeColor));
+    if (content === null) return;
+    rememberIcon(iconId);
+    const id = newElementId();
+    const center = insertCenter(appState, layout);
+    update((current) => addIcon(current, breakpoint, content, id, center));
+  };
+
+  const toggleLock = (): void => {
+    if (api === null) return;
+    applyScene(api, lockedScene(sceneOf(api), api.getAppState().selectedElementIds, !lock.locked));
+  };
+
+  const unlockAll = (): void => {
+    if (api === null) return;
+    const result = unlockAllScene(sceneOf(api));
+    applyScene(api, result.elements, { selectedElementIds: result.selectedElementIds });
+  };
+
+  return (
+    <ToolbarGroup label="Einfügen">
+      <ToolMenu
+        label="Icon einfügen"
+        title="Icon aus der Icon-Bibliothek einfügen"
+        icon={Shapes}
+        disabled={off}
+        testId="illustration-icon-insert"
+      >
+        {(close) => (
+          <IconPicker
+            onInsert={(id) => {
+              insertIcon(id);
+              close();
+            }}
+          />
+        )}
+      </ToolMenu>
+      <ToolButton
+        label="Gruppieren"
+        title="Gruppieren (Strg+G)"
+        icon={Group}
+        pressed={groups.grouped}
+        disabled={off || !groups.canGroup}
+        onClick={() => api !== null && group(api)}
+      />
+      <ToolButton
+        label="Gruppe lösen"
+        title="Gruppe lösen (Strg+Umschalt+G)"
+        icon={Ungroup}
+        disabled={off || !groups.canUngroup}
+        onClick={() => api !== null && ungroup(api)}
+      />
+      <ToolButton
+        label="Sperren"
+        title={
+          lock.locked
+            ? "Gesperrt: zum Entsperren klicken (Strg+Umschalt+L)"
+            : "Sperren: Elemente lassen sich nicht mehr wählen und verschieben (Strg+Umschalt+L)"
+        }
+        icon={lock.locked ? LockKeyhole : LockKeyholeOpen}
+        pressed={lock.locked}
+        disabled={off || !lock.available}
+        onClick={toggleLock}
+      />
+      <ToolButton
+        label="Alle entsperren"
+        title="Alle gesperrten Elemente entsperren und wählen"
+        icon={LockKeyholeOpen}
+        disabled={off || lock.available || extras.userLocked === 0}
+        onClick={unlockAll}
+      />
+    </ToolbarGroup>
+  );
+}

@@ -1,0 +1,187 @@
+/*!
+ * Copyright 2026, MHP Management und IT-Beratung GmbH and contributors.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { iconSampleConfig } from "../model/config.testing";
+import { modelFromScene, SceneInput } from "./model-from-scene";
+import { CANVAS_ID, sceneFromModel } from "./scene-from-model";
+import {
+  GroupableElement,
+  Stamp,
+  groupedScene,
+  groupStateOf,
+  iconColorOf,
+  insertCenter,
+  lockStateOf,
+  lockedScene,
+  ungroupedScene,
+  unlockAllScene,
+  userLockedCount,
+} from "./insert-ops";
+
+const STAMP: Stamp = { nonce: () => 7, now: () => 1000 };
+
+const el = (id: string, overrides: Partial<GroupableElement> = {}): GroupableElement => ({
+  id,
+  type: "rectangle",
+  version: 1,
+  versionNonce: 1,
+  isDeleted: false,
+  locked: false,
+  groupIds: [],
+  containerId: null,
+  boundElements: null,
+  ...overrides,
+});
+
+/** a, Form b mit Beschriftung, c, gelöschtes d: die Ebenenreihenfolge, unten zuerst. */
+const scene = (): GroupableElement[] => [
+  el("a"),
+  el("b", { boundElements: [{ id: "b__label", type: "text" }] }),
+  el("b__label", { type: "text", containerId: "b" }),
+  el("c"),
+  el("d", { isDeleted: true }),
+];
+
+const ids = (elements: readonly GroupableElement[]): string[] => elements.map((element) => element.id);
+const byId = (elements: readonly GroupableElement[], id: string): GroupableElement => elements.find((element) => element.id === id)!;
+
+describe("groupStateOf", () => {
+  it("bietet Gruppieren ab zwei Elementen; eine Beschriftung zählt nicht mit", () => {
+    expect(groupStateOf([el("a")], {})).toEqual({ canGroup: false, grouped: false, canUngroup: false });
+    expect(groupStateOf([el("b"), el("b__label", { type: "text", containerId: "b" })], {}).canGroup).toBe(false);
+    expect(groupStateOf([el("a"), el("c")], {}).canGroup).toBe(true);
+  });
+
+  it("zeigt eine gewählte Gruppe als gruppiert und bietet dann nur Lösen an", () => {
+    const grouped = [el("a", { groupIds: ["g"] }), el("c", { groupIds: ["g"] })];
+    expect(groupStateOf(grouped, { g: true })).toEqual({ canGroup: false, grouped: true, canUngroup: true });
+  });
+
+  it("gruppiert eine Gruppe samt weiterem Element erneut (verschachtelt)", () => {
+    const mixed = [el("a", { groupIds: ["g"] }), el("c", { groupIds: ["g"] }), el("x")];
+    expect(groupStateOf(mixed, { g: true })).toEqual({ canGroup: true, grouped: false, canUngroup: true });
+  });
+});
+
+describe("groupedScene", () => {
+  it("gruppiert wie Strg+G: neue Gruppe außen, Beschriftung dabei, zusammenhängend an der obersten Stelle", () => {
+    const input = scene();
+    const result = groupedScene(input, { a: true, b: true }, "g1", null, STAMP)!;
+    // Excalidraw rückt die Gruppe an die Stelle ihres obersten Elements; hier liegt sie schon zusammen.
+    expect(ids(result.elements)).toEqual(["a", "b", "b__label", "c", "d"]);
+    for (const id of ["a", "b", "b__label"]) {
+      expect(byId(result.elements, id)).toMatchObject({ groupIds: ["g1"], version: 2, versionNonce: 7, updated: 1000 });
+    }
+    expect(byId(result.elements, "c")).toBe(input[3]);
+    expect(result.selectedGroupIds).toEqual({ g1: true });
+  });
+
+  it("zieht verstreute Elemente unter dem obersten zusammen", () => {
+    const result = groupedScene(scene(), { a: true, c: true }, "g1", null, STAMP)!;
+    expect(ids(result.elements)).toEqual(["b", "b__label", "a", "c", "d"]);
+  });
+
+  it("setzt die neue Gruppe außen an, in einer bearbeiteten Gruppe direkt innerhalb", () => {
+    const nested = [el("a", { groupIds: ["inner", "outer"] }), el("x", { groupIds: ["other"] })];
+    expect(byId(groupedScene(nested, { a: true, x: true }, "neu", null, STAMP)!.elements, "a").groupIds).toEqual(["inner", "outer", "neu"]);
+    const editing = groupedScene(nested, { a: true, x: true }, "neu", "outer", STAMP)!.elements;
+    expect(byId(editing, "a").groupIds).toEqual(["inner", "neu", "outer"]);
+    expect(byId(editing, "x").groupIds).toEqual(["other", "neu"]);
+  });
+
+  it("tut nichts, wenn es nichts zu gruppieren gibt", () => {
+    expect(groupedScene(scene(), { a: true }, "g1", null, STAMP)).toBeNull();
+    expect(groupedScene([el("a", { groupIds: ["g"] }), el("c", { groupIds: ["g"] })], { a: true, c: true }, "g1", null, STAMP)).toBeNull();
+  });
+});
+
+describe("ungroupedScene", () => {
+  it("löst die gewählte Gruppe wie Strg+Umschalt+G und lässt innere Gruppen stehen", () => {
+    const grouped = [
+      el("a", { groupIds: ["inner", "outer"] }),
+      el("c", { groupIds: ["inner", "outer"] }),
+      el("x", { groupIds: ["outer"] }),
+      el("y"),
+    ];
+    const result = ungroupedScene(grouped, { a: true, c: true, x: true }, { outer: true }, STAMP)!;
+    expect(result.elements.map((element) => element.groupIds)).toEqual([["inner"], ["inner"], [], []]);
+    expect(byId(result.elements, "y")).toBe(grouped[3]);
+    // Danach ist die innere Gruppe gewählt, weil all ihre Elemente gewählt sind.
+    expect(result.selectedGroupIds).toEqual({ inner: true });
+  });
+
+  it("tut ohne gewählte Gruppe nichts", () => {
+    expect(ungroupedScene(scene(), { a: true }, {}, STAMP)).toBeNull();
+    expect(ungroupedScene(scene(), { a: true }, { g: false }, STAMP)).toBeNull();
+  });
+});
+
+describe("Sperre", () => {
+  it("sperrt die Auswahl samt Beschriftung und entsperrt sie wieder", () => {
+    expect(lockStateOf([el("a"), el("b")])).toEqual({ available: true, locked: false });
+    const locked = lockedScene(scene(), { a: true, b: true }, true, STAMP);
+    expect(locked.filter((element) => element.locked).map((element) => element.id)).toEqual(["a", "b", "b__label"]);
+    expect(lockStateOf([byId(locked, "a"), byId(locked, "b")])).toEqual({ available: true, locked: true });
+    // Gemischt gilt als nicht gesperrt: der Umschalter sperrt dann alles.
+    expect(lockStateOf([byId(locked, "a"), el("c")])).toEqual({ available: true, locked: false });
+    const unlocked = lockedScene(locked, { a: true, b: true }, false, STAMP);
+    expect(unlocked.some((element) => element.locked)).toBe(false);
+  });
+
+  it("ohne Auswahl: alles entsperren, was der Nutzer gesperrt hat, nie die Fläche", () => {
+    const elements = [el(CANVAS_ID, { locked: true }), el("a", { locked: true }), el("b"), el("weg", { locked: true, isDeleted: true })];
+    expect(lockStateOf([])).toEqual({ available: false, locked: false });
+    expect(userLockedCount(elements)).toBe(1);
+    const result = unlockAllScene(elements, STAMP);
+    expect(byId(result.elements, CANVAS_ID).locked).toBe(true);
+    expect(byId(result.elements, "a")).toMatchObject({ locked: false, version: 2 });
+    expect(result.selectedElementIds).toEqual({ a: true });
+    expect(userLockedCount(result.elements)).toBe(0);
+  });
+
+  it("überdauert den Rundweg über das Modell", () => {
+    const config = iconSampleConfig();
+    const locked = lockedScene(
+      sceneFromModel(config, "desktop").elements as unknown as GroupableElement[],
+      { box: true, star: true },
+      true,
+      STAMP,
+    );
+    const grouped = groupedScene(locked, { box: true, star: true }, "g1", null, STAMP)!.elements;
+    const next = modelFromScene(config, "desktop", grouped as unknown as SceneInput[]);
+    const items = next.layouts.desktop!.items;
+    expect(items.find((item) => item.id === "box")).toMatchObject({ groupIds: ["g1"], locked: true });
+    expect(items.find((item) => item.id === "star")).toMatchObject({ groupIds: ["g1"], locked: true });
+    const again = sceneFromModel(next, "desktop").elements;
+    expect(again.find((element) => element.id === "box__label")).toMatchObject({ groupIds: ["g1"], locked: true });
+  });
+});
+
+describe("Einfügen", () => {
+  const view = { scrollX: -100, scrollY: -50, width: 800, height: 600, zoom: { value: 2 } };
+
+  it("fügt in die Mitte des sichtbaren Bereichs ein", () => {
+    expect(insertCenter(view, { width: 1000, height: 500 })).toEqual({ x: 300, y: 200 });
+  });
+
+  it("nimmt die Mitte des Layouts, wenn der sichtbare Bereich daneben liegt", () => {
+    expect(insertCenter({ ...view, scrollX: -5000 }, { width: 1000, height: 500 })).toBeUndefined();
+  });
+
+  it("färbt neue Icons in der zuletzt gewählten Linienfarbe, sonst Anthrazit", () => {
+    expect(iconColorOf("#E40045")).toBe("#E40045");
+    expect(iconColorOf("#000000")).toBe("#303C49");
+    expect(iconColorOf("transparent")).toBe("#303C49");
+    expect(iconColorOf(undefined)).toBe("#303C49");
+  });
+});
