@@ -11,7 +11,17 @@
  * limitations under the License.
  */
 
-import React, { createContext, ReactElement, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, {
+  createContext,
+  ReactElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { round2 } from "../model/round";
 import {
@@ -27,7 +37,7 @@ import {
   VAlign,
 } from "../model/types";
 import { arrowHead, Vec } from "./arrow";
-import { fitTextScale, TextMeasure } from "./text-fit";
+import { fitTextScale, minTextFit, TextFit, TextMeasure } from "./text-fit";
 import { paragraphStyle, runStyle } from "./text-style";
 
 export interface IllustrationSvgProps {
@@ -40,6 +50,13 @@ export interface IllustrationSvgProps {
   naturalSize?: boolean;
   /** Inhaltssprache (BCP 47) für die Silbentrennung; ohne gilt die Sprache der Seite. */
   lang?: string;
+  /** Meldet nach jedem Einpassen, wie viele Texte verkleinert wurden bzw. überlaufen (Vorschau im Editor). */
+  onFitChange?: (summary: FitSummary) => void;
+}
+
+export interface FitSummary {
+  shrunk: number;
+  overflowing: number;
 }
 
 type TextStyles = Readonly<Record<string, TextStyle>>;
@@ -56,9 +73,19 @@ interface TextEnvironment {
   lang: string | undefined;
   /** Zählt hoch, wenn sich die Schrift-Metrik geändert haben kann (Schrift geladen, wieder sichtbar). */
   measureVersion: number;
+  /** Gezeichnete Breite / Layoutbreite; `undefined` solange unbekannt */
+  screenScale: number | undefined;
+  report: (id: string, fit: TextFit | null) => void;
 }
 
-const TextEnvironmentContext = createContext<TextEnvironment>({ lang: undefined, measureVersion: 0 });
+const TextEnvironmentContext = createContext<TextEnvironment>({
+  lang: undefined,
+  measureVersion: 0,
+  screenScale: undefined,
+  report: () => undefined,
+});
+
+const NO_FIT: TextFit = { factor: 1, overflow: false };
 
 /**
  * Maße in Nutzereinheiten: `client*`/`offset*`/`scroll*` sind Layoutmaße und
@@ -77,11 +104,14 @@ function measureText(box: HTMLElement, content: HTMLElement): TextMeasure | null
  * MIN_TEXT_FIT verkleinert und läuft danach sichtbar über (nie abschneiden).
  */
 function TextBox({ item, paragraphs, align, vAlign, styles }: TextBoxProps): ReactElement {
-  const { lang, measureVersion } = useContext(TextEnvironmentContext);
+  const { lang, measureVersion, screenScale, report } = useContext(TextEnvironmentContext);
   const boxRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(1);
+  const [fit, setFit] = useState<TextFit>(NO_FIT);
   const scale = item.fontScale ?? 1;
+  const smallestFont = Math.min(...paragraphs.map((paragraph) => styles[paragraph.style]?.fontSize ?? Infinity));
+  // Gerundet, damit nicht jede Pixeländerung der Breite neu einpasst.
+  const minFactor = Math.round(minTextFit(Number.isFinite(smallestFont) ? smallestFont * scale : undefined, screenScale) * 1000) / 1000;
 
   // Ein Mess-Durchlauf je Änderung, synchron vor dem Zeichnen: kein Flackern.
   useLayoutEffect(() => {
@@ -97,17 +127,30 @@ function TextBox({ item, paragraphs, align, vAlign, styles }: TextBoxProps): Rea
         node.style.lineHeight = String(style.lineHeight ?? "");
       });
     };
-    const factor = fitTextScale((candidate) => {
+    const result = fitTextScale((candidate) => {
       apply(candidate);
       return measureText(box, content);
-    });
+    }, minFactor);
     // Probewerte durch das Ergebnis ersetzen; React rendert danach dieselben Werte.
-    apply(factor);
-    setFit(factor);
-  }, [paragraphs, styles, scale, item.w, item.h, measureVersion]);
+    apply(result.factor);
+    setFit((current) =>
+      current.factor === result.factor && current.overflow === result.overflow ? current : result,
+    );
+    report(item.id, result);
+  }, [paragraphs, styles, scale, item.id, item.w, item.h, measureVersion, minFactor, report]);
+
+  useEffect(() => () => report(item.id, null), [item.id, report]);
 
   return (
-    <foreignObject x={item.x} y={item.y} width={item.w} height={item.h} overflow="visible">
+    <foreignObject
+      x={item.x}
+      y={item.y}
+      width={item.w}
+      height={item.h}
+      overflow="visible"
+      data-fit={fit.factor < 1 ? round2(fit.factor) : undefined}
+      data-overflow={fit.overflow ? "true" : undefined}
+    >
       <div
         ref={boxRef}
         className={`illustration__text illustration__text--${vAlign}`}
@@ -116,7 +159,7 @@ function TextBox({ item, paragraphs, align, vAlign, styles }: TextBoxProps): Rea
       >
         <div ref={contentRef} className="illustration__content">
           {paragraphs.map((paragraph, index) => (
-            <p key={index} className="illustration__p" style={paragraphStyle(styles[paragraph.style], scale * fit)}>
+            <p key={index} className="illustration__p" style={paragraphStyle(styles[paragraph.style], scale * fit.factor)}>
               {paragraph.runs.map((run, runIndex) => (
                 <span key={runIndex} style={runStyle(run)}>
                   {run.text}
@@ -133,11 +176,13 @@ function TextBox({ item, paragraphs, align, vAlign, styles }: TextBoxProps): Rea
 /**
  * Anlass zum Neu-Einpassen: Schriften fertig geladen (`document.fonts.ready`,
  * `loadingdone`) oder Grafik aus `display: none` wieder sichtbar. Reine
- * Größenänderungen zählen nicht: Der Inhalt des `foreignObject` wird in
- * Nutzereinheiten gesetzt, die viewBox skaliert nur.
+ * Größenänderungen ändern den Umbruch nicht (der Inhalt des `foreignObject`
+ * wird in Nutzereinheiten gesetzt, die viewBox skaliert nur), wohl aber die
+ * Untergrenze fürs Verkleinern; dafür liefert der Hook die gezeichnete Breite.
  */
-function useMeasureVersion(svgRef: React.RefObject<SVGSVGElement | null>): number {
+function useMeasureVersion(svgRef: React.RefObject<SVGSVGElement | null>): [number, number] {
   const [version, setVersion] = useState(0);
+  const [width, setWidth] = useState(0);
 
   useEffect(() => {
     const fonts = typeof document === "undefined" ? undefined : document.fonts;
@@ -154,20 +199,50 @@ function useMeasureVersion(svgRef: React.RefObject<SVGSVGElement | null>): numbe
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const svg = svgRef.current;
-    if (svg === null || typeof ResizeObserver === "undefined") return undefined;
+    if (svg === null) return undefined;
+    setWidth(Math.round(svg.getBoundingClientRect().width));
+    if (typeof ResizeObserver === "undefined") return undefined;
     let visible = true;
     const observer = new ResizeObserver(([entry]) => {
-      const now = (entry?.contentRect.width ?? 0) > 0;
-      if (now && !visible) setVersion((value) => value + 1);
-      visible = now;
+      const now = entry?.contentRect.width ?? 0;
+      if (now > 0 && !visible) setVersion((value) => value + 1);
+      visible = now > 0;
+      setWidth(Math.round(now));
     });
     observer.observe(svg);
     return () => observer.disconnect();
   }, [svgRef]);
 
-  return version;
+  return [version, width];
+}
+
+/** Sammelt das Ergebnis aller Texte und meldet die Summe einmal je Durchlauf. */
+function useFitReport(onFitChange: ((summary: FitSummary) => void) | undefined) {
+  const fits = useRef(new Map<string, TextFit>());
+  const scheduled = useRef(false);
+  const last = useRef<FitSummary | null>(null);
+  const callback = useRef(onFitChange);
+  callback.current = onFitChange;
+
+  return useCallback((id: string, fit: TextFit | null) => {
+    if (fit === null) fits.current.delete(id);
+    else fits.current.set(id, fit);
+    if (scheduled.current) return;
+    scheduled.current = true;
+    queueMicrotask(() => {
+      scheduled.current = false;
+      const all = Array.from(fits.current.values());
+      const summary = {
+        shrunk: all.filter((fit) => fit.factor < 1 && !fit.overflow).length,
+        overflowing: all.filter((fit) => fit.overflow).length,
+      };
+      if (last.current?.shrunk === summary.shrunk && last.current.overflowing === summary.overflowing) return;
+      last.current = summary;
+      callback.current?.(summary);
+    });
+  }, []);
 }
 
 function Shape({ item, shape, styles }: { item: LayoutItem; shape: ShapeContent; styles: TextStyles }): ReactElement {
@@ -272,13 +347,19 @@ export function IllustrationSvg({
   decorative,
   naturalSize,
   lang,
+  onFitChange,
 }: IllustrationSvgProps): ReactElement {
   const { background } = layout;
   // Ohne Alt-Text hätte das Bild keinen Namen; dann wie die Vorschau ausblenden.
   const label = decorative ? "" : config.altText.trim();
   const svgRef = useRef<SVGSVGElement>(null);
-  const measureVersion = useMeasureVersion(svgRef);
-  const environment = useMemo(() => ({ lang, measureVersion }), [lang, measureVersion]);
+  const [measureVersion, renderedWidth] = useMeasureVersion(svgRef);
+  const report = useFitReport(onFitChange);
+  const screenScale = renderedWidth > 0 && layout.width > 0 ? renderedWidth / layout.width : undefined;
+  const environment = useMemo(
+    () => ({ lang, measureVersion, screenScale, report }),
+    [lang, measureVersion, screenScale, report],
+  );
   return (
     <svg
       ref={svgRef}

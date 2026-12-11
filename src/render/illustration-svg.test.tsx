@@ -138,6 +138,8 @@ describe("IllustrationSvg", () => {
  */
 describe("IllustrationSvg – Einpassen", () => {
   let layout = false;
+  let lines = 1.5;
+  let svgWidth = 0;
   let resolveFonts: () => void = () => undefined;
   const listeners = new Map<string, () => void>();
   const restore: Array<() => void> = [];
@@ -154,11 +156,13 @@ describe("IllustrationSvg – Einpassen", () => {
   }
 
   function contentHeight(element: HTMLElement): number {
-    return Array.from(element.children).reduce((sum, p) => sum + parseFloat((p as HTMLElement).style.lineHeight) * 1.5, 0);
+    return Array.from(element.children).reduce((sum, p) => sum + parseFloat((p as HTMLElement).style.lineHeight) * lines, 0);
   }
 
   beforeEach(() => {
     layout = false;
+    lines = 1.5;
+    svgWidth = 0;
     listeners.clear();
     const fonts = {
       ready: new Promise<void>((resolve) => (resolveFonts = resolve)),
@@ -175,6 +179,11 @@ describe("IllustrationSvg – Einpassen", () => {
     fake(Element.prototype, "scrollWidth", function () {
       return this.classList.contains("illustration__content") ? 300 : 0;
     });
+    const rect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      return this instanceof SVGSVGElement ? ({ width: svgWidth } as DOMRect) : rect.call(this);
+    };
+    restore.push(() => (Element.prototype.getBoundingClientRect = rect));
     fake(HTMLElement.prototype, "offsetHeight", function () {
       return this.classList.contains("illustration__content") ? contentHeight(this) : 0;
     });
@@ -185,6 +194,7 @@ describe("IllustrationSvg – Einpassen", () => {
     delete (document as { fonts?: unknown }).fonts;
   });
 
+  const titleBox = () => screen.getByText("Lithium-Ionen").closest("foreignObject");
   const headSize = () => parseFloat(screen.getByText("Lithium-Ionen").closest("p")?.style.fontSize ?? "");
 
   it("passt ohne Layout nichts an", () => {
@@ -199,6 +209,49 @@ describe("IllustrationSvg – Einpassen", () => {
     // (26 + 18) × 1,5 = 66 > 60 → Faktor ≈ 0,91.
     expect(headSize()).toBeLessThan(22);
     expect(headSize()).toBeGreaterThan(22 * 0.9);
+    expect(titleBox()).toHaveAttribute("data-fit", String(Math.round((headSize() / 22) * 100) / 100));
+    expect(titleBox()).not.toHaveAttribute("data-overflow");
+  });
+
+  it("markiert Text, der auch verkleinert nicht passt, und kennzeichnet passende nicht", async () => {
+    lines = 5;
+    renderSvg();
+    layout = true;
+    await act(async () => resolveFonts());
+    expect(headSize()).toBe(22 * 0.75);
+    expect(titleBox()).toHaveAttribute("data-overflow", "true");
+    const label = screen.getByText("Zelle").closest("foreignObject");
+    // 18 × 5 = 90 > 60 → auch die Beschriftung läuft über
+    expect(label).toHaveAttribute("data-overflow", "true");
+  });
+
+  it("verkleinert nie unter 11 px auf dem Bildschirm", async () => {
+    // Fläche 1000 breit, gezeichnet 500: 14 px × 0,5 = 7 px – schon zu klein.
+    svgWidth = 500;
+    renderSvg();
+    layout = true;
+    await act(async () => resolveFonts());
+    expect(headSize()).toBe(22);
+    expect(titleBox()).toHaveAttribute("data-overflow", "true");
+    expect(titleBox()).not.toHaveAttribute("data-fit");
+  });
+
+  it("hebt die Untergrenze an, damit die kleinste Schrift 11 px bleibt", async () => {
+    // gezeichnet 1000 → Skala 1; kleinste Schrift 14 px → Untergrenze 11/14 ≈ 0,786
+    svgWidth = 1000;
+    lines = 5;
+    renderSvg();
+    layout = true;
+    await act(async () => resolveFonts());
+    expect(headSize()).toBeCloseTo(22 * (11 / 14), 1);
+  });
+
+  it("meldet verkleinerte und überlaufende Texte", async () => {
+    const onFitChange = jest.fn();
+    render(<IllustrationSvg config={sampleConfig()} layout={desktopOf(sampleConfig())} onFitChange={onFitChange} />);
+    layout = true;
+    await act(async () => resolveFonts());
+    expect(onFitChange).toHaveBeenLastCalledWith({ shrunk: 1, overflowing: 0 });
   });
 
   it("passt nach jedem nachgeladenen Schriftschnitt neu ein", () => {

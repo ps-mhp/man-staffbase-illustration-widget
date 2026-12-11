@@ -73,6 +73,11 @@
   overflow: auto;
   // Scrollen und Pinch-Zoom des Browsers bleiben erlaubt.
   touch-action: pan-x pan-y pinch-zoom;
+  // Überlaufende Texte ragen über den Rand der Grafik hinaus, auch nach oben
+  // und links. Scrollen erreicht keine negativen Koordinaten; der Innenabstand
+  // hält diesen Bereich im scrollbaren Teil.
+  box-sizing: border-box;
+  padding: 4rem;
 }
 
 .illustration-overlay__scroll .illustration__svg {
@@ -98,6 +103,7 @@
   white-space: pre-wrap;
   // Trennt nach der Sprache des Dokuments (`lang`). Kein `overflow-wrap`:
   // Ein zu breites Wort soll das Einpassen auslösen, nicht mitten im Wort brechen.
+  -webkit-hyphens: auto; // Safari vor 17 kennt nur die Präfix-Form
   hyphens: auto;
 }
 

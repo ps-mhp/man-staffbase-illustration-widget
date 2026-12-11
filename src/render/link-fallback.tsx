@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { startFocusTrap } from "@shared/modal-focus-trap";
 
 import { IllustrationConfig, Layout } from "../model/types";
-import { IllustrationSvg } from "./illustration-svg";
+import { FitSummary, IllustrationSvg } from "./illustration-svg";
 
 interface LinkFallbackProps {
   config: IllustrationConfig;
@@ -25,6 +25,11 @@ interface LinkFallbackProps {
   css: string;
   /** Inhaltssprache (BCP 47), siehe `IllustrationSvg`. */
   lang?: string;
+}
+
+interface TeaserProps extends LinkFallbackProps {
+  /** Nur die Kachel meldet; sie zeigt dasselbe Layout wie das Vollbild. */
+  onFitChange?: (summary: FitSummary) => void;
 }
 
 interface OverlayProps extends LinkFallbackProps {
@@ -69,7 +74,7 @@ function Overlay({ config, layout, css, lang, onClose }: OverlayProps): ReactEle
 }
 
 /** Kachel „Infografik anzeigen“; öffnet die Grafik in natürlicher Größe zum Scrollen und Zoomen. */
-export function LinkFallback({ config, layout, css, lang }: LinkFallbackProps): ReactElement {
+export function LinkFallback({ config, layout, css, lang, onFitChange }: TeaserProps): ReactElement {
   const [open, setOpen] = useState(false);
   const teaserRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => {
@@ -86,7 +91,7 @@ export function LinkFallback({ config, layout, css, lang }: LinkFallbackProps): 
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <IllustrationSvg config={config} layout={layout} lang={lang} decorative />
+        <IllustrationSvg config={config} layout={layout} lang={lang} onFitChange={onFitChange} decorative />
         <span className="illustration__teaser-label">Infografik anzeigen</span>
       </button>
       {open && createPortal(<Overlay config={config} layout={layout} css={css} lang={lang} onClose={close} />, document.body)}
