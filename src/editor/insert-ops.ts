@@ -17,8 +17,13 @@
  * `actionUngroup`), Sperren wie Strg+Umschalt+L (`actionToggleElementLock`)
  * und „Alle entsperren“ aus dem Kontextmenü – ohne Laufzeit-Import aus
  * Excalidraw. Der Host liest Gruppen und Sperre danach ins Modell
- * (`LayoutItem.groupIds`, `locked`).
+ * (`LayoutItem.groupIds`, `locked`). Dazu gemeinsame Einfüge-Helfer für
+ * Icons und Bausteine: Lage (`insertCenter`) und Auswahl nach dem Einfügen
+ * (`selectWhenInScene`).
  */
+
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { CI_COLORS } from "../model/colors";
 import { BG_IMAGE_ID, CANVAS_ID } from "./scene-from-model";
@@ -257,4 +262,63 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function iconColorOf(currentItemStrokeColor: string | undefined): string {
   if (currentItemStrokeColor === undefined || !HEX.test(currentItemStrokeColor)) return CI_COLORS["MAN-Anthrazit"]!;
   return currentItemStrokeColor.toUpperCase() === UNCHOSEN_STROKE ? CI_COLORS["MAN-Anthrazit"]! : currentItemStrokeColor;
+}
+
+/** Was nach dem Einfügen gewählt wird: ein einzelnes Element oder eine neue Gruppe (Baustein). */
+export type InsertedTarget = { id: string } | { groupId: string };
+
+export interface InsertedSelection {
+  selectedElementIds: Record<string, true>;
+  selectedGroupIds: Record<string, true>;
+  editingGroupId: null;
+}
+
+/**
+ * Die Auswahl für das Eingefügte, sobald es in der Szene steht, sonst `null`.
+ * Eine Gruppe wählt wie Excalidraws `selectGroup` alle ihre Elemente samt
+ * Beschriftungen; so lässt sich ein Baustein direkt als Ganzes verschieben.
+ */
+export function insertedSelection(elements: readonly GroupableElement[], target: InsertedTarget): InsertedSelection | null {
+  const live = elements.filter((element) => !element.isDeleted);
+  if ("id" in target) {
+    if (!live.some((element) => element.id === target.id)) return null;
+    return { selectedElementIds: { [target.id]: true }, selectedGroupIds: {}, editingGroupId: null };
+  }
+  const members = live.filter((element) => element.groupIds.includes(target.groupId));
+  if (members.length === 0) return null;
+  return {
+    selectedElementIds: Object.fromEntries(members.map((element) => [element.id, true as const])),
+    selectedGroupIds: { [target.groupId]: true },
+    editingGroupId: null,
+  };
+}
+
+/** So lange wartet `selectWhenInScene` höchstens auf die Szene (ms). */
+export const SELECT_TIMEOUT = 2000;
+
+/**
+ * Wählt das Eingefügte, sobald der Host das Modell in die Szene gespielt hat
+ * (`api.onChange`); vor dem `update` aufrufen. Wechselt dafür zum
+ * Auswahlwerkzeug. Die Auswahl geht ohne Undo-Eintrag ein. Gibt nach
+ * `SELECT_TIMEOUT` auf; die Rückgabe bricht ab.
+ */
+export function selectWhenInScene(api: ExcalidrawImperativeAPI, target: InsertedTarget, timeout: number = SELECT_TIMEOUT): () => void {
+  let active = true;
+  // `unsubscribe` und `timer` stehen fest, bevor `stop` laufen kann: `onChange` meldet sich nie beim Anmelden.
+  const stop = (): void => {
+    if (!active) return;
+    active = false;
+    unsubscribe();
+    clearTimeout(timer);
+  };
+  const unsubscribe = api.onChange((elements: readonly ExcalidrawElement[]) => {
+    if (!active) return;
+    const selection = insertedSelection(elements as unknown as readonly GroupableElement[], target);
+    if (selection === null) return;
+    stop();
+    if (api.getAppState().activeTool.type !== "selection") api.setActiveTool({ type: "selection" });
+    api.updateScene({ appState: selection as unknown as AppState, captureUpdate: "NEVER" });
+  });
+  const timer = setTimeout(stop, timeout);
+  return stop;
 }

@@ -14,7 +14,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 
 import { IconContent } from "../model/types";
-import { CANVAS_ID } from "./scene-from-model";
+import { CANVAS_ID, sceneFromModel } from "./scene-from-model";
 import { ToolbarInsert } from "./toolbar-insert";
 import { FakeElement, fakeCanvas } from "./toolbar-state.testing";
 import { renderToolbarGroup } from "./toolbar.testing";
@@ -68,6 +68,19 @@ describe("ToolbarInsert", () => {
       // Fläche 800 × 600 bei Zoom 1 ohne Verschiebung: Mitte (400, 300).
       expect(config().layouts.desktop!.items.at(-1)).toEqual({ id, x: 376, y: 276, w: 48, h: 48, rotation: 0 });
       expect(screen.queryByRole("searchbox", { name: "Icons durchsuchen" })).toBeNull();
+    });
+
+    it("wählt das neue Icon, sobald der Host es in die Szene gespielt hat", async () => {
+      const canvas = fakeCanvas([], { activeTool: { type: "rectangle", locked: false } });
+      const { user, config } = renderToolbarGroup(ToolbarInsert, { canvas });
+      await user.click(button("Icon einfügen"));
+      fireEvent.doubleClick(button("Stern (Form)"));
+      const [id] = Object.entries(config().elements).find(([, element]) => element.type === "icon")!;
+      expect(canvas.appState().selectedElementIds).toEqual({});
+      act(() => canvas.change({}, sceneFromModel(config(), "desktop").elements as unknown as FakeElement[]));
+      expect(canvas.appState().selectedElementIds).toEqual({ [id]: true });
+      expect(canvas.appState().activeTool.type).toBe("selection");
+      expect(lastScene(canvas).captureUpdate).toBe("NEVER");
     });
 
     it("wählt per Klick und fügt mit „Einfügen“ in der zuletzt gewählten Linienfarbe ein", async () => {

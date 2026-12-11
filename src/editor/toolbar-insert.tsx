@@ -15,7 +15,8 @@
  * Einfügen: Icon aus der Icon-Bibliothek, Gruppieren / Gruppe lösen und
  * Sperren. Gruppen und Sperre gehen wie Excalidraws Kürzel über die Fläche
  * (`insert-ops.ts`, ein Undo-Schritt); der Host liest sie ins Modell. Icons
- * gehen über das Modell (`addIcon`) und nehmen ihre Zeichnung mit.
+ * gehen über das Modell (`addIcon`) und nehmen ihre Zeichnung mit; danach ist
+ * das neue Icon gewählt.
  */
 
 import React, { CSSProperties, ReactElement, useEffect, useState } from "react";
@@ -40,6 +41,7 @@ import {
   lockStateOf,
   lockedScene,
   newGroupId,
+  selectWhenInScene,
   ungroupedScene,
   unlockAllScene,
   userLockedCount,
@@ -160,6 +162,8 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
     rememberIcon(iconId);
     const id = newElementId();
     const center = insertCenter(appState, layout);
+    // Vor dem `update` anmelden: der Host spielt das Modell gleich danach in die Szene.
+    selectWhenInScene(api, { id });
     update((current) => addIcon(current, breakpoint, content, id, center));
   };
 

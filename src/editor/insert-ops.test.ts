@@ -14,13 +14,17 @@
 import { iconSampleConfig } from "../model/config.testing";
 import { modelFromScene, SceneInput } from "./model-from-scene";
 import { CANVAS_ID, sceneFromModel } from "./scene-from-model";
+import { FakeElement, fakeCanvas } from "./toolbar-state.testing";
 import {
   GroupableElement,
+  SELECT_TIMEOUT,
   Stamp,
   groupedScene,
   groupStateOf,
   iconColorOf,
   insertCenter,
+  insertedSelection,
+  selectWhenInScene,
   lockStateOf,
   lockedScene,
   ungroupedScene,
@@ -183,5 +187,85 @@ describe("Einfügen", () => {
     expect(iconColorOf("#000000")).toBe("#303C49");
     expect(iconColorOf("transparent")).toBe("#303C49");
     expect(iconColorOf(undefined)).toBe("#303C49");
+  });
+});
+
+describe("Auswahl nach dem Einfügen", () => {
+  const asFake = (elements: readonly GroupableElement[]): FakeElement[] => elements as unknown as FakeElement[];
+  const block = [
+    el(CANVAS_ID, { locked: true }),
+    el("a", { groupIds: ["g"], boundElements: [{ id: "a__label", type: "text" }] }),
+    el("a__label", { type: "text", containerId: "a", groupIds: ["g"] }),
+    el("b", { groupIds: ["inner", "g"] }),
+    el("old", { groupIds: ["g"], isDeleted: true }),
+    el("other"),
+  ];
+
+  it("wählt einen Baustein als Gruppe samt Beschriftungen, wie Excalidraws `selectGroup`", () => {
+    expect(insertedSelection(block, { groupId: "g" })).toEqual({
+      selectedElementIds: { a: true, a__label: true, b: true },
+      selectedGroupIds: { g: true },
+      editingGroupId: null,
+    });
+  });
+
+  it("wählt ein einzelnes Element ohne Gruppe", () => {
+    expect(insertedSelection(block, { id: "other" })).toEqual({
+      selectedElementIds: { other: true },
+      selectedGroupIds: {},
+      editingGroupId: null,
+    });
+  });
+
+  it("wartet, solange das Eingefügte nicht in der Szene steht", () => {
+    expect(insertedSelection(block, { groupId: "missing" })).toBeNull();
+    expect(insertedSelection(block, { id: "old" })).toBeNull();
+  });
+
+  it("wählt, sobald die Szene das Eingefügte enthält, und meldet sich danach ab", () => {
+    const canvas = fakeCanvas(asFake([el("other")]), { activeTool: { type: "rectangle", locked: false } });
+    selectWhenInScene(canvas.api, { groupId: "g" });
+    expect(canvas.listeners()).toBe(1);
+    canvas.change({}, asFake([el("other"), el("x")]));
+    expect(canvas.updateScene).not.toHaveBeenCalled();
+
+    canvas.change({}, asFake(block));
+    expect(canvas.listeners()).toBe(0);
+    expect(canvas.setActiveTool).toHaveBeenCalledWith({ type: "selection" });
+    expect(canvas.updateScene).toHaveBeenCalledTimes(1);
+    expect(canvas.updateScene).toHaveBeenCalledWith({
+      appState: { selectedElementIds: { a: true, a__label: true, b: true }, selectedGroupIds: { g: true }, editingGroupId: null },
+      captureUpdate: "NEVER",
+    });
+    expect(canvas.appState().selectedGroupIds).toEqual({ g: true });
+
+    canvas.change({}, asFake(block));
+    expect(canvas.updateScene).toHaveBeenCalledTimes(1);
+  });
+
+  it("lässt das Auswahlwerkzeug stehen", () => {
+    const canvas = fakeCanvas([]);
+    selectWhenInScene(canvas.api, { id: "other" });
+    canvas.change({}, asFake(block));
+    expect(canvas.setActiveTool).not.toHaveBeenCalled();
+    expect(canvas.appState().selectedElementIds).toEqual({ other: true });
+  });
+
+  it("gibt nach einer Weile auf und lässt sich abbrechen", () => {
+    jest.useFakeTimers();
+    try {
+      const canvas = fakeCanvas([]);
+      selectWhenInScene(canvas.api, { id: "other" });
+      jest.advanceTimersByTime(SELECT_TIMEOUT);
+      expect(canvas.listeners()).toBe(0);
+
+      const cancel = selectWhenInScene(canvas.api, { id: "other" });
+      cancel();
+      expect(canvas.listeners()).toBe(0);
+      canvas.change({}, asFake(block));
+      expect(canvas.updateScene).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
