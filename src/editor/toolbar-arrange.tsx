@@ -260,21 +260,39 @@ const NOTHING: ArrangeAvailability = {
 const anyOf = (available: ArrangeAvailability, commands: readonly MenuCommand[]): boolean =>
   commands.some((command) => command.enabled(available));
 
-export function ToolbarArrange({ api, state, config, breakpoint }: ToolbarGroupProps): ReactElement {
-  const frame = canvasFrame(config, breakpoint);
-  const groups = useSelectedGroups(api);
-  const selected: SelectedIds = Object.fromEntries(state.selectedIds.map((id) => [id, true]));
-  // Liest die Szene bei jeder Änderung an der Auswahl neu (`state` und `groups` kommen aus `api.onChange`).
-  const available = api === null ? NOTHING : arrangeAvailability(sceneOf(api), selected, frame, groups);
-  const contextOf = (current: ExcalidrawImperativeAPI): ArrangeContext => ({
-    frame,
-    options: { bindings: lineBindings(config, breakpoint), groups: groupsNow(current) },
-  });
+/** Summe der Versionen wie Excalidraws `getSceneVersion`: ändert sich mit jeder Änderung der Szene. */
+const sceneVersionOf = (elements: readonly { version: number }[]): number =>
+  elements.reduce((sum, element) => sum + element.version, 0);
 
+/**
+ * Rendert neu, sobald sich die Szene geändert hat, auch ohne neue Auswahl
+ * (etwa wenn Excalidraw ein anderes Element nach vorn holt): Die Ebenen
+ * hängen an der ganzen Szene. Während des Ziehens wartet der Hook.
+ */
+function useSceneVersion(api: ExcalidrawImperativeAPI | null): void {
+  const [, setVersion] = useState(-1);
+  useEffect(() => {
+    if (api === null) return undefined;
+    const read = (elements: readonly ExcalidrawElement[], appState: Pick<AppState, "cursorButton">): void => {
+      if (appState.cursorButton !== "down") setVersion(sceneVersionOf(elements));
+    };
+    read(api.getSceneElementsIncludingDeleted(), api.getAppState());
+    return api.onChange(read);
+  }, [api]);
+}
+
+interface ArrangeActions {
+  run: (change: ArrangeChange) => void;
+  duplicate: () => void;
+  remove: () => void;
+}
+
+/** Die Befehle der Gruppe; jeder spielt sein Ergebnis als einen Undo-Schritt ein. */
+function arrangeActions(api: ExcalidrawImperativeAPI | null, context: (current: ExcalidrawImperativeAPI) => ArrangeContext): ArrangeActions {
   const run = (change: ArrangeChange): void => {
     if (api === null) return;
     const elements = sceneOf(api);
-    const next = change(elements, api.getAppState().selectedElementIds, contextOf(api));
+    const next = change(elements, api.getAppState().selectedElementIds, context(api));
     if (next === elements) return;
     const texts = resizedTexts(elements, next);
     commit(api, texts.length > 0 ? refreshTexts(next, texts) : next);
@@ -293,38 +311,59 @@ export function ToolbarArrange({ api, state, config, breakpoint }: ToolbarGroupP
     const next = deleteSelection(elements, api.getAppState().selectedElementIds, { groups: groupsNow(api) });
     if (next !== elements) commit(api, next, { selectedElementIds: {}, selectedGroupIds: {} });
   };
+  return { run, duplicate, remove };
+}
+
+interface ArrangeMenuProps {
+  label: string;
+  icon: IconComponent;
+  title: string;
+  commands: readonly MenuCommand[];
+  available: ArrangeAvailability;
+  onRun: (change: ArrangeChange) => void;
+}
+
+/** Ein Aufklappmenü der Gruppe; gesperrt, wenn keiner seiner Befehle passt, und nach der Wahl zu. */
+function ArrangeMenu({ label, icon, title, commands, available, onRun }: ArrangeMenuProps): ReactElement {
+  return (
+    <ToolMenu label={label} icon={icon} title={title} disabled={!anyOf(available, commands)}>
+      {(close) => (
+        <MenuEntries
+          commands={commands}
+          available={available}
+          onRun={(change) => {
+            onRun(change);
+            close();
+          }}
+        />
+      )}
+    </ToolMenu>
+  );
+}
+
+export function ToolbarArrange({ api, state, config, breakpoint }: ToolbarGroupProps): ReactElement {
+  const frame = canvasFrame(config, breakpoint);
+  const groups = useSelectedGroups(api);
+  useSceneVersion(api);
+  const selected: SelectedIds = Object.fromEntries(state.selectedIds.map((id) => [id, true]));
+  // Liest die Szene bei jedem Rendern neu: nach jeder Änderung der Auswahl, der Gruppen oder der Szene.
+  const available = api === null ? NOTHING : arrangeAvailability(sceneOf(api), selected, frame, groups);
+  const { run, duplicate, remove } = arrangeActions(api, (current) => ({
+    frame,
+    options: { bindings: lineBindings(config, breakpoint), groups: groupsNow(current) },
+  }));
 
   return (
     <ToolbarGroup label="Anordnen">
-      <ToolMenu label="Ebene" icon={Layers} title="Ebene: nach vorn oder hinten" disabled={!anyOf(available, LAYER_COMMANDS)}>
-        {(close) => (
-          <MenuEntries
-            commands={LAYER_COMMANDS}
-            available={available}
-            onRun={(change) => {
-              run(change);
-              close();
-            }}
-          />
-        )}
-      </ToolMenu>
-      <ToolMenu
+      <ArrangeMenu label="Ebene" icon={Layers} title="Ebene: nach vorn oder hinten" commands={LAYER_COMMANDS} available={available} onRun={run} />
+      <ArrangeMenu
         label="Ausrichten"
         icon={AlignStartVertical}
         title="Ausrichten, verteilen, gleiche Größe"
-        disabled={!anyOf(available, ALIGN_COMMANDS)}
-      >
-        {(close) => (
-          <MenuEntries
-            commands={ALIGN_COMMANDS}
-            available={available}
-            onRun={(change) => {
-              run(change);
-              close();
-            }}
-          />
-        )}
-      </ToolMenu>
+        commands={ALIGN_COMMANDS}
+        available={available}
+        onRun={run}
+      />
       <ToolButton
         label="Um 90° drehen"
         title="Um 90° im Uhrzeigersinn drehen; mehrere Elemente gemeinsam um ihre Mitte"
@@ -332,13 +371,7 @@ export function ToolbarArrange({ api, state, config, breakpoint }: ToolbarGroupP
         disabled={!available.rotate}
         onClick={() => run((elements, chosen, { options }) => rotateSelection(elements, chosen, options))}
       />
-      <ToolButton
-        label="Duplizieren"
-        title="Duplizieren (Strg+D)"
-        icon={Copy}
-        disabled={!available.duplicate}
-        onClick={duplicate}
-      />
+      <ToolButton label="Duplizieren" title="Duplizieren (Strg+D)" icon={Copy} disabled={!available.duplicate} onClick={duplicate} />
       <ToolButton label="Löschen" title="Löschen (Entf)" icon={Trash} disabled={!available.remove} onClick={remove} />
     </ToolbarGroup>
   );

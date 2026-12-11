@@ -87,6 +87,20 @@ describe("ToolbarArrange", () => {
     expect(screen.queryByRole("button", { name: "Ganz nach vorn" })).toBeNull();
   });
 
+  it("zeigt die Ebenen frisch, wenn sich die Szene ohne neue Auswahl ändert", async () => {
+    // `wire` liegt zuoberst; danach holt Excalidraw (etwa per Strg+Umschalt+]) `a` darüber.
+    const { canvas, config } = board("wire");
+    const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+    await user.click(button("Ebene"));
+    expect(button("Ganz nach vorn")).toBeDisabled();
+    await user.click(button("Ebene"));
+    const a = element(canvas, "a");
+    const others = canvas.elements().filter((candidate) => candidate.id !== "a");
+    act(() => canvas.change({}, [...others, { ...a, version: (a.version ?? 1) + 1 }]));
+    await user.click(button("Ebene"));
+    expect(button("Ganz nach vorn")).toBeEnabled();
+  });
+
   it("richtet mehrere Elemente aneinander aus und hält den Pfeil an seinen Formen", async () => {
     const { canvas, config } = board("a", "c");
     const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
