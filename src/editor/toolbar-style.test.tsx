@@ -221,6 +221,55 @@ describe("ToolbarStyle: Strich, Ecken, Pfeilspitzen", () => {
   });
 });
 
+describe("ToolbarStyle: Strichstärke aus anderen Quellen", () => {
+  const withWidth = (widths: Record<string, number>): FakeElement[] =>
+    sceneOf(sampleConfig()).map((item) => (widths[item.id] === undefined ? item : { ...item, strokeWidth: widths[item.id] }));
+
+  it.each([
+    [0.75, "Dünn"],
+    [1.5, "Mittel"],
+    [3, "Dick"],
+    [6, "Dick"],
+  ])("zeigt %s px (etwa aus InDesign) als nächstliegende Stärke %s", (width, label) => {
+    renderToolbarGroup(ToolbarStyle, { canvas: fakeCanvas(withWidth({ box: width }), { selectedElementIds: { box: true } }) });
+    expect(pressedIn(/Strichstärke/)).toEqual([label]);
+  });
+
+  it("fasst Werte zusammen, die zur selben Stärke gehören, und setzt beim Klick den genauen Wert", async () => {
+    const canvas = fakeCanvas(withWidth({ box: 0.75, arrow: 1 }), { selectedElementIds: { box: true, arrow: true } });
+    const { user } = renderToolbarGroup(ToolbarStyle, { canvas });
+    expect(pressedIn(/Strichstärke/)).toEqual(["Dünn"]);
+    await user.click(button("Dünn"));
+    expect(element(canvas.elements(), "box").strokeWidth).toBe(1);
+  });
+});
+
+describe("ToolbarStyle: runde Ecken nur für Rechtecke", () => {
+  it("rundet nur mit dem Rechteck-Werkzeug und merkt sich die Wahl für später", async () => {
+    const { canvas, user } = setup([], { activeTool: { type: "rectangle", locked: false }, currentItemRoundness: "sharp" });
+    await user.click(button("Abgerundet"));
+    expect(canvas.appState().currentItemRoundness).toBe("round");
+    // Rauten und Linien zeichnet Excalidraw mit „round“ beim Ziehen rund: dort gilt eckig.
+    act(() => canvas.change({ activeTool: { type: "diamond", locked: false } }));
+    expect(canvas.appState().currentItemRoundness).toBe("sharp");
+    act(() => canvas.change({ activeTool: { type: "line", locked: false } }));
+    expect(canvas.appState().currentItemRoundness).toBe("sharp");
+    act(() => canvas.change({ activeTool: { type: "rectangle", locked: false } }));
+    expect(canvas.appState().currentItemRoundness).toBe("round");
+    expect(pressedIn(/Ecken/)).toEqual(["Abgerundet"]);
+  });
+
+  it("übernimmt runde Ecken eines gewählten Rechtecks erst für das Rechteck-Werkzeug", async () => {
+    const { canvas, user } = setup(["box"], { currentItemRoundness: "sharp" });
+    await user.click(button("Eckig"));
+    await user.click(button("Abgerundet"));
+    expect(element(canvas.elements(), "box").roundness).toEqual({ type: 3 });
+    expect(canvas.appState().currentItemRoundness).toBe("sharp");
+    act(() => canvas.change({ activeTool: { type: "rectangle", locked: false }, selectedElementIds: {} }));
+    expect(canvas.appState().currentItemRoundness).toBe("round");
+  });
+});
+
 describe("ToolbarStyle: Text", () => {
   it("zeigt das Textformat, „gemischt“ bei verschiedenen Formaten, und setzt eines im Modell", async () => {
     const { canvas, update, config, user } = setup(["title"]);

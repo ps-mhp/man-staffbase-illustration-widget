@@ -20,7 +20,7 @@
  * Modell geht, steht in `style-ops.ts`.
  */
 
-import React, { ReactElement, useEffect, useMemo, useState } from "react";
+import React, { ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { IconComponent } from "@man/config-ui/form/segmented";
@@ -96,6 +96,23 @@ const STROKE_WIDTH_CHOICES: readonly Choice<number>[] = [
   { value: STROKE_WIDTHS.medium, label: "Mittel", icon: strokeIcon(2) },
   { value: STROKE_WIDTHS.thick, label: "Dick", icon: strokeIcon(3.5) },
 ];
+
+/**
+ * Die Strichstärke-Knöpfe, zu denen ein Wert gehört: Zwischenwerte (etwa
+ * 0,75 aus InDesign) zählen zum im Verhältnis nächstliegenden Knopf.
+ */
+export function nearestStrokeWidth(width: number): number {
+  if (!(width > 0)) return STROKE_WIDTHS.thin;
+  const distance = (choice: Choice<number>): number => Math.abs(Math.log(width / choice.value));
+  return STROKE_WIDTH_CHOICES.reduce((best, choice) => (distance(choice) < distance(best) ? choice : best)).value;
+}
+
+/** Zeigt die Strichstärke nach Knöpfen; gesetzt wird der genaue Wert (`STROKE_WIDTH`). */
+const STROKE_WIDTH_SHOWN: SceneStyle<number> = {
+  ...STROKE_WIDTH,
+  read: (element) => nearestStrokeWidth(STROKE_WIDTH.read(element)),
+  fromDefaults: (defaults) => (defaults.strokeWidth === undefined ? undefined : nearestStrokeWidth(defaults.strokeWidth)),
+};
 
 const DASHED_CHOICES: readonly Choice<boolean>[] = [
   { value: false, label: "Durchgezogen", icon: strokeIcon(2) },
@@ -208,6 +225,48 @@ function setDefaults(api: ExcalidrawImperativeAPI, appState: Partial<AppState>):
   api.updateScene({ appState: appState as AppState, captureUpdate: "EVENTUALLY" });
 }
 
+/** Was die Leiste über `currentItemRoundness` weiß: zuletzt gesehen und die Wahl für Rechtecke. */
+export interface RoundnessMemory {
+  tool: string;
+  roundness: string;
+  preferred: "round" | "sharp";
+}
+
+const asRoundness = (value: string): "round" | "sharp" => (value === "round" ? "round" : "sharp");
+
+/**
+ * `currentItemRoundness: "round"` gilt in Excalidraw für jede neue Form:
+ * Rauten und mehrteilige Linien zeichnet es beim Ziehen rund, bevor der
+ * Host sie zurücksetzt. Die Vorgabe ist deshalb nur mit dem
+ * Rechteck-Werkzeug rund; die Wahl dafür bleibt gemerkt. Ändert sich der
+ * Wert ohne Werkzeugwechsel, hat ihn der Nutzer gewählt.
+ * @returns das neue Gedächtnis und, falls nötig, der Wert, den die Leiste setzt
+ */
+export function nextRoundness(
+  memory: RoundnessMemory | undefined,
+  tool: string,
+  roundness: string | undefined,
+): { memory: RoundnessMemory | undefined; set?: "round" | "sharp" } {
+  if (roundness === undefined) return { memory };
+  const chosen = memory === undefined || (roundness !== memory.roundness && tool === memory.tool);
+  const preferred = chosen ? asRoundness(roundness) : memory.preferred;
+  const wanted = tool === "rectangle" ? preferred : "sharp";
+  if (wanted === roundness) return { memory: { tool, roundness, preferred } };
+  return { memory: { tool, roundness: wanted, preferred }, set: wanted };
+}
+
+/** Hält `currentItemRoundness` auf eckig, außer das Rechteck-Werkzeug ist aktiv (`nextRoundness`). */
+function useRectangleRoundness(api: ExcalidrawImperativeAPI | null, tool: string, roundness: string | undefined): void {
+  const memory = useRef<RoundnessMemory | undefined>(undefined);
+  useEffect(() => {
+    if (api === null) return;
+    const next = nextRoundness(memory.current, tool, roundness);
+    memory.current = next.memory;
+    if (next.set !== undefined) setDefaults(api, { currentItemRoundness: next.set });
+  }, [api, tool, roundness]);
+}
+
+
 /**
  * Setzt `value` an allen passenden gewählten Elementen als einen Undo-Schritt
  * und als Vorgabe für neue Elemente. Liest Auswahl und Elemente frisch von
@@ -287,6 +346,7 @@ function Colors({ context, config }: { context: Context; config: IllustrationCon
 function SceneStyles({ context }: { context: Context }): ReactElement {
   const off = context.api === null;
   const width = sceneControl(STROKE_WIDTH, context);
+  const widthShown = sceneControl(STROKE_WIDTH_SHOWN, context);
   const dashed = sceneControl(DASHED, context);
   const rounded = sceneControl(ROUNDED, context);
   const start = sceneControl(START_ARROW, context);
@@ -294,7 +354,7 @@ function SceneStyles({ context }: { context: Context }): ReactElement {
   return (
     <>
       {width.shown && (
-        <Choices label="Strichstärke" value={width.value} choices={STROKE_WIDTH_CHOICES} disabled={off} onChange={width.set} />
+        <Choices label="Strichstärke" value={widthShown.value} choices={STROKE_WIDTH_CHOICES} disabled={off} onChange={width.set} />
       )}
       {dashed.shown && (
         <Choices label="Strichart" value={dashed.value} choices={DASHED_CHOICES} disabled={off} onChange={dashed.set} />
@@ -407,6 +467,7 @@ function TextStyles({ context, config, update, breakpoint }: TextStylesProps): R
 
 export function ToolbarStyle({ api, state, config, breakpoint, update }: ToolbarGroupProps): ReactElement {
   const defaults = useStyleDefaults(api);
+  useRectangleRoundness(api, state.tool, defaults.roundness);
   const targets = useMemo(() => styleTargets(state.selected as unknown as readonly StyleElement[]), [state.selected]);
   const context: Context = {
     api,
