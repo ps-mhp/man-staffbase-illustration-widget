@@ -14,22 +14,28 @@ wenn die Datei mit PDF-Kompatibilität gespeichert ist (in Illustrator
 ist Standard). Speichern Sie die Datei so neu, oder exportieren Sie sie als
 SVG oder PNG und wählen Sie diese Datei mit **Datei wählen**.
 
-**Frage:** Bei einem Bild steht „Mediathek zeigt nur Bilder – .ai hier per Datei wählen“.
+**Frage:** Kann ich eine `.ai`-Datei aus der Mediathek wählen?
 
-Antwort: Die Mediathek-Leiste zeigt nur Bilder, keine `.ai`-Dateien. Wählen
-Sie die `.ai`-Datei mit **Datei wählen** vom Rechner; sie wird umgewandelt
-und hochgeladen.
+Antwort: Ja. Unter „Alle Formate“ zeigt die Mediathek-Leiste alle Medien.
+Bei **Aus Mediathek**, **Bild einfügen** und **Bilder ohne Datei** lassen
+sich Bilder sowie `.ai`- und PDF-Dateien wählen oder auf die Liste ziehen.
+Eine gewählte `.ai` wird aus der Mediathek geladen, in PNG umgewandelt („wird
+umgewandelt …“), als neues Bild hochgeladen und eingesetzt; die `.ai` selbst
+bleibt unverändert. Andere Dateien (etwa `.docx` oder Videos) sind blass
+markiert („Kann hier nicht verwendet werden“) und werden mit einer Meldung
+abgelehnt.
 
 **Frage:** Welche Datei nimmt der Import, wenn es ein Bild mehrfach gibt?
 
 Antwort: Die schärfste: zuerst die Datei mit genau dem Namen aus InDesign
 (etwa die `.ai` selbst), dann eine `.svg`, dann ein Pixelbild (`.png`,
-`.jpg`, `.webp`), zuletzt eine `.pdf`. Das PNG wird doppelt so breit wie der
+`.jpg`, `.webp`), zuletzt eine `.pdf`. Lässt sich die beste nicht umwandeln,
+nimmt der Import die nächste. Das PNG wird doppelt so breit wie der
 Rahmen in InDesign erzeugt, höchstens 4096 px.
 
 **Frage:** Ich habe nur die IDML und den HTML-Export, keine `.ai`-Dateien.
 
-Antwort: Das reicht. Im Ordner `<Name>-web-resources/image` des HTML-Exports
+Antwort: Das reicht; der HTML-Export ist nur dafür da. Im Ordner `<Name>-web-resources/image` des HTML-Exports
 liegt jedes verknüpfte Bild als PNG mit demselben Namen. Ziehen Sie den
 Ordner zusammen mit der IDML-Datei in den Import.
 

@@ -3,8 +3,10 @@
 ## Eine Grafik aus InDesign übernehmen
 
 1. Exportieren Sie die Grafik in InDesign über **Datei → Exportieren** im
-   Format **InDesign Markup (IDML)**. Exportieren Sie sie zusätzlich über
-   **Datei → Exportieren** als **HTML**: Der Ordner
+   Format **InDesign Markup (IDML)**. Die verknüpften Grafiken (`.ai`,
+   `.svg`, `.png`) liegen meist schon im Ordner daneben (**Datei → Verpacken**).
+   Nur falls keine `.ai`-Dateien vorliegen: Exportieren Sie zusätzlich über
+   **Datei → Exportieren** als **HTML**; der Ordner
    `<Name>-web-resources/image` enthält dann jedes verknüpfte Bild als PNG,
    benannt wie in InDesign (etwa `eMob_Zellchemie_Laden.png` zu
    `eMob_Zellchemie_Laden.ai`).
@@ -19,9 +21,11 @@
    ordnet sie zu. Andere Dateien im Ordner (etwa `.html` oder die PDF der
    Seite) werden ignoriert.
 4. Steht dort „2 Bilder gefunden“, ist alles da. Fehlt ein Bild, steht es
-   darunter: wählen Sie es mit **Datei wählen** vom Rechner (auch `.ai`)
-   oder mit **Aus Mediathek**. Bilder ohne Datei können Sie auch später
-   zuordnen.
+   darunter: wählen Sie es mit **Datei wählen** vom Rechner oder mit **Aus
+   Mediathek** – beide nehmen auch `.ai`- und PDF-Dateien und wandeln sie in
+   PNG um. Ist eine `.ai` nicht umwandelbar, nimmt der Import eine
+   gleichnamige `.svg` oder `.png` aus derselben Auswahl. Bilder ohne Datei
+   können Sie auch später zuordnen.
 5. Gibt es mehrere gefüllte Flächen, wählen Sie unter **Zeichenfläche**, welche
    den Rahmen der Grafik bildet. Voreingestellt ist die größte.
 6. Unter **Schriftgrößen fürs Web** (aufklappen) lassen sich die Größen je
