@@ -103,6 +103,7 @@ function setup(config = sampleConfig()) {
   const onChange = jest.fn();
   const onSelectionChange = jest.fn();
   const onForeignImages = jest.fn();
+  const onReady = jest.fn();
   const view = render(
     <ExcalidrawCanvas
       config={config}
@@ -110,6 +111,7 @@ function setup(config = sampleConfig()) {
       onChange={onChange}
       onSelectionChange={onSelectionChange}
       onForeignImages={onForeignImages}
+      onReady={onReady}
     />,
   );
   const rerender = (next: IllustrationConfig) =>
@@ -120,9 +122,10 @@ function setup(config = sampleConfig()) {
         onChange={onChange}
         onSelectionChange={onSelectionChange}
         onForeignImages={onForeignImages}
+        onReady={onReady}
       />,
     );
-  return { onChange, onSelectionChange, onForeignImages, rerender };
+  return { onChange, onSelectionChange, onForeignImages, onReady, rerender };
 }
 
 beforeEach(() => {
@@ -207,6 +210,17 @@ describe("ExcalidrawCanvas", () => {
     const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
     expect(update.captureUpdate).toBe("NEVER");
     expect(update.elements.find((element) => element.id === CANVAS_ID)).toMatchObject({ width: 800 });
+  });
+
+  it("meldet die API erst, wenn die Szene geladen ist, und nur einmal", () => {
+    mockState.delayed = true;
+    const { onReady } = setup();
+    act(() => mockState.lang());
+    expect(onReady).not.toHaveBeenCalled();
+    act(() => mockLoad());
+    expect(onReady).toHaveBeenCalledWith(mockApi);
+    sceneChange(sceneFromModel(sampleConfig(), "desktop").elements, appState({ selectedElementIds: { box: true } }));
+    expect(onReady).toHaveBeenCalledTimes(1);
   });
 
   it("entfernt fremde Bilder und nicht abbildbare Elemente, stellt Text auf Helvetica um", () => {

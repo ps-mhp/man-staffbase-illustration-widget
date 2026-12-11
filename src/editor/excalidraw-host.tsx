@@ -40,7 +40,10 @@ export interface ExcalidrawCanvasProps {
   config: IllustrationConfig;
   breakpoint: Breakpoint;
   onChange: (config: IllustrationConfig) => void;
+  /** Kommt im Konstruktor von Excalidraw, also beim Rendern: nur merken. */
   onApi?: (api: ExcalidrawImperativeAPI) => void;
+  /** Einmal, sobald die Szene geladen ist; ab dann darf der Aufrufer Zustand setzen und `api.onChange` abonnieren. */
+  onReady?: (api: ExcalidrawImperativeAPI) => void;
   onSelectionChange?: (ids: string[]) => void;
   /** Eingefügte Bilder ohne Medien-URL wurden entfernt. */
   onForeignImages?: (count: number) => void;
@@ -186,10 +189,11 @@ export function ExcalidrawCanvas({
   breakpoint,
   onChange,
   onApi,
+  onReady,
   onSelectionChange,
   onForeignImages,
 }: ExcalidrawCanvasProps): ReactElement {
-  const callbacks = useRef({ onChange, onApi, onSelectionChange, onForeignImages });
+  const callbacks = useRef({ onChange, onApi, onReady, onSelectionChange, onForeignImages });
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   /**
    * Excalidraw lädt `initialData` erst nach dem Mount (asynchron) und
@@ -210,7 +214,7 @@ export function ExcalidrawCanvas({
   const knownSrcs = useRef<Set<string>>(new Set());
 
   useLayoutEffect(() => {
-    callbacks.current = { onChange, onApi, onSelectionChange, onForeignImages };
+    callbacks.current = { onChange, onApi, onReady, onSelectionChange, onForeignImages };
   });
 
   const [initialData] = useState(() => {
@@ -264,6 +268,8 @@ export function ExcalidrawCanvas({
         loaded.current = true;
         // Rendert neu; der Layout-Effekt spielt ein zwischenzeitlich geändertes Modell nach.
         setLoaded(true);
+        // Excalidraw meldet sich aus `componentDidUpdate`: hier darf der Aufrufer Zustand setzen.
+        if (apiRef.current !== null) callbacks.current.onReady?.(apiRef.current);
       }
       const ids = Object.keys(appState.selectedElementIds)
         .filter((id) => appState.selectedElementIds[id])
