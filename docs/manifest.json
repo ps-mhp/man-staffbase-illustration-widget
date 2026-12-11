@@ -5,6 +5,7 @@
   "pages": [
     { "id": "overview", "title": "Übersicht", "file": "overview.md" },
     { "id": "usage", "title": "Schritt für Schritt", "file": "usage.md" },
+    { "id": "toolbar", "title": "Werkzeugleiste", "file": "toolbar.md" },
     { "id": "settings", "title": "Einstellungen", "file": "settings.md" },
     { "id": "vorgaben", "title": "Vorgaben für Infografiken", "file": "vorgaben.md" },
     { "id": "faq", "title": "FAQ", "file": "faq.md" }
