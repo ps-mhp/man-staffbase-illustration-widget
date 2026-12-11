@@ -130,6 +130,9 @@ describe("Dateien vom Rechner", () => {
 
   it("kennt die Rahmenbreite jedes verknüpften Bildes", () => {
     expect(imageFrameWidths(fixture.config)).toEqual({ "eMob Laden": 200, Legende: 100 });
+    const byId = imageFrameWidths(fixture.config, "id");
+    expect(Object.values(byId).sort()).toEqual([100, 200]);
+    expect(Object.keys(byId).every((id) => fixture.config.elements[id]?.type === "image")).toBe(true);
   });
 
   it("ergänzt einen fehlenden Bildtyp, damit die Mediathek ein Bild anlegt", () => {

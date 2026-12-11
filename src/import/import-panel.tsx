@@ -25,7 +25,7 @@ import { Note } from "@man/config-ui/form/note";
 import { Button } from "@man/config-ui/primitives/button";
 import { Input } from "@man/config-ui/primitives/input";
 import { MediaClient } from "@shared/media/media-client";
-import { PickedMedia } from "@shared/media/media-picker";
+import { MediaAdapter, PickedMedia } from "@shared/media/media-picker";
 import { messageOf, pickMedia } from "@shared/media/media-picker-model";
 import { useMediaDrop } from "@shared/media/use-media-drop";
 
@@ -187,12 +187,17 @@ export function ImportPanel({
     setUpload(link.key, { busy: false, error });
   };
 
-  /** Ein Bild aus der Mediathek; eine .ai/.pdf wandelt `pick` um und meldet hierher. */
+  /**
+   * Ein Bild aus der Mediathek; eine .ai/.pdf wandelt `pick` um und meldet
+   * hierher. Erst die Wahl löst einen laufenden Upload ab – wer die Leiste
+   * ohne Wahl schließt, lässt ihn weiterlaufen.
+   */
   const pickFor = (link: UnresolvedLink): void => {
-    const current = startUpload(link.key);
+    let current: (() => boolean) | undefined;
     const ifCurrent =
       <T,>(apply: (value: T) => void) =>
       (value: T): void => {
+        current ??= startUpload(link.key);
         if (current()) apply(value);
       };
     pick(
@@ -209,7 +214,7 @@ export function ImportPanel({
   /** Eine abgelegte .ai/.pdf: umwandeln in Breite und mit Fortschritt der Verknüpfung, zu der sie passt. */
   const linkOfMedia = (fileName: string): UnresolvedLink | undefined =>
     linksRef.current === null ? undefined : matchUpload(linksRef.current, fileName);
-  const dropAdapter = vectorMediaAdapter(client, {
+  const vectorDrop = vectorMediaAdapter(client, {
     frameWidth: (item) => {
       const link = linkOfMedia(item.fileName);
       return link === undefined ? undefined : widthsRef.current[link.key];
@@ -225,6 +230,14 @@ export function ImportPanel({
     },
     convert: convertVector,
   });
+  // Ohne passende Verknüpfung gar nicht erst umwandeln – sonst bliebe ein PNG ohne Platz in der Mediathek.
+  const dropAdapter: MediaAdapter = {
+    ...vectorDrop,
+    pick: (item) =>
+      linkOfMedia(item.fileName) === undefined
+        ? Promise.reject(new Error(`„${item.fileName}“ passt zu keinem verknüpften Bild.`))
+        : vectorDrop.pick(item),
+  };
 
   const drop = useMediaDrop({
     client,

@@ -315,6 +315,25 @@ describe("ImportPanel", () => {
     expect(screen.getByRole("button", { name: "Importieren" })).toBeEnabled();
   });
 
+  it("lässt einen laufenden Upload weiterlaufen, wenn die Mediathek ohne Wahl geschlossen wird", async () => {
+    let finish: (file: File) => void = () => undefined;
+    const convertVector = jest.fn(() => new Promise<File>((resolve) => (finish = resolve)));
+    const { user, pick } = setup({ convertVector });
+    await user.upload(
+      screen.getByLabelText(FOLDER_LABEL),
+      ["grafik.idml", "eMob Laden.ai", "Legende.png"].map((name) => new File(["x"], name)),
+    );
+    await waitFor(() => expect(convertVector).toHaveBeenCalled());
+
+    // Öffnen und ohne Wahl schließen: `pick` ruft nichts zurück.
+    await user.click(screen.getByRole("button", fromMediathek("eMob Laden.ai")));
+    expect(pick).toHaveBeenCalled();
+    await act(async () => finish(new File(["png"], "eMob Laden.png", { type: "image/png" })));
+
+    expect(await screen.findByText("→ eMob Laden.png")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Importieren" })).toBeEnabled());
+  });
+
   it("zeigt sichtbare Knöpfe zum Wählen von Dateien und Ordnern", async () => {
     const { user } = setup();
     const click = jest.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);

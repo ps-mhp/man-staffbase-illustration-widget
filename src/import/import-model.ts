@@ -138,14 +138,18 @@ export function matchImages<F extends { name: string }>(
   };
 }
 
-/** Größte Rahmenbreite je verknüpftem Bild (Schlüssel = `alt`, wie `importIdml` ihn setzt). */
-export function imageFrameWidths(config: IllustrationConfig): Record<string, number> {
+/**
+ * Größte Rahmenbreite je Bild über alle Layouts – Schlüssel `alt` (der Name
+ * der Verknüpfung, wie `importIdml` ihn setzt) oder die Element-ID.
+ */
+export function imageFrameWidths(config: IllustrationConfig, by: "alt" | "id" = "alt"): Record<string, number> {
   const widths: Record<string, number> = {};
   for (const layout of Object.values(config.layouts)) {
     for (const item of layout?.items ?? []) {
       const element = config.elements[item.id];
       if (element?.type !== "image") continue;
-      widths[element.alt] = Math.max(widths[element.alt] ?? 0, item.w);
+      const key = by === "alt" ? element.alt : item.id;
+      widths[key] = Math.max(widths[key] ?? 0, item.w);
     }
   }
   return widths;
