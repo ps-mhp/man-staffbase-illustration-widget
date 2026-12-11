@@ -326,6 +326,10 @@ export function ExcalidrawCanvas({
         langCode="de-DE"
         handleKeyboardGlobally={false}
         UIOptions={UI_OPTIONS}
+        // Excalidraws UI ist ausgeblendet (`editor.scss`): Ansichts- und
+        // Zen-Modus (Alt+R, Alt+Z) ließen sich nicht mehr sichtbar verlassen.
+        viewModeEnabled={false}
+        zenModeEnabled={false}
       />
     </div>
   );

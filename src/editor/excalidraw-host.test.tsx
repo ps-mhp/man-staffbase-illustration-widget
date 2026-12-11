@@ -145,6 +145,11 @@ describe("ExcalidrawCanvas", () => {
     expect(mockApi.updateScene).not.toHaveBeenCalled();
   });
 
+  it("sperrt Ansichts- und Zen-Modus, deren Ausstieg in der ausgeblendeten UI läge", () => {
+    setup();
+    expect(mockState.props).toMatchObject({ viewModeEnabled: false, zenModeEnabled: false });
+  });
+
   it("meldet Änderungen des Nutzers als Modell", () => {
     const config = sampleConfig();
     const { onChange } = setup(config);

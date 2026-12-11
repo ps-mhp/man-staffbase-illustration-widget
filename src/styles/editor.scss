@@ -16,21 +16,17 @@
   height: 100%;
   min-height: 480px;
 
-  // Nicht abbildbar: Freihand, weitere Werkzeuge (Rahmen, Einbetten, Laser …)
-  // und die Schriftwahl – im Editor gilt überall Helvetica.
-  [data-testid="toolbar-freedraw"],
-  .App-toolbar__extra-tools-trigger,
-  fieldset:has([data-testid="font-family-show-fonts"]) {
-    display: none !important;
-  }
-
-  // Nicht speicherbar (der Host setzt es ohnehin zurück): Deckkraft,
-  // Füllmuster, Stil (Sloppiness) und Pfeilart (nur gerade Pfeile).
-  // Farbwähler, Strichstärke, Strichart und Pfeilspitzen bleiben.
-  .control-label:has([data-testid="opacity"]),
-  fieldset:has([data-testid="fill-solid"]),
-  fieldset:has(input[name="sloppiness"]),
-  fieldset:has([data-testid="elbow-arrow"]) {
+  // Excalidraws eigene Oberfläche ersetzt die Werkzeugleiste (`toolbar.tsx`):
+  // oben Hauptmenü, Eigenschaften, Werkzeuginsel und Bibliothek, unten Zoom,
+  // Rückgängig und Hilfe, der Willkommensbildschirm und auf schmalen Flächen
+  // Excalidraws mobile Leisten. Zeichenfläche, Texteingabe, Kontextmenü,
+  // Auswahlrahmen und Tastenkürzel hängen nicht daran und bleiben.
+  .App-menu_top,
+  .layer-ui__wrapper__footer,
+  .App-top-bar,
+  .App-bottom-bar,
+  .welcome-screen-center,
+  .welcome-screen-decor {
     display: none !important;
   }
 }
