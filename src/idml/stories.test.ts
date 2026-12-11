@@ -50,6 +50,12 @@ describe("readStory", () => {
     expect(story.paragraphs).toEqual([{ style: "Text", runs: [{ text: "a\nbc" }] }]);
   });
 
+  it("übernimmt keinen Text aus verschachtelten Elementen wie Notizen", () => {
+    const note = `<Note>${psr("Text", csr(content("Notiz")))}</Note>`;
+    const story = readStory(storyElement(psr("Text", csr(`${content("a")}${note}${content("b")}`))), ctx);
+    expect(story.paragraphs).toEqual([{ style: "Text", runs: [{ text: "ab" }] }]);
+  });
+
   it("behält leere Absätze zwischen Text", () => {
     const story = readStory(storyElement(psr("Text", csr(`${content("a")}<Br/><Br/>${content("b")}`))), ctx);
     expect(story.paragraphs.map((p) => p.runs.length)).toEqual([1, 0, 1]);

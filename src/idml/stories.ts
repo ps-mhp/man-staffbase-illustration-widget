@@ -70,7 +70,8 @@ export function readStory(story: Element, ctx: StyleContext): StoryText {
       const charAttrs = ctx.characterStyle(characterRange.getAttribute("AppliedCharacterStyle") ?? "");
       const color = ctx.swatch(characterRange.getAttribute("FillColor") ?? charAttrs.FillColor);
       const bold = /bold/i.test(characterRange.getAttribute("FontStyle") ?? charAttrs.FontStyle ?? "");
-      for (const node of Array.from(characterRange.getElementsByTagName("*"))) {
+      // Nur direkte Kinder: `Content` in Note, Footnote, Table oder XMLElement gehört nicht zum Fließtext.
+      for (const node of childElements(characterRange)) {
         if (node.tagName === "Br") {
           close();
         } else if (node.tagName === "Content") {
