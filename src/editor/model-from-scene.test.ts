@@ -1,0 +1,164 @@
+/*!
+ * Copyright 2026, MHP Management und IT-Beratung GmbH and contributors.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { emptyConfig } from "../model/config";
+import { sampleConfig } from "../model/config.testing";
+import { createLayoutFrom } from "../model/layout-ops";
+import { Breakpoint, IllustrationConfig, LineContent, TextContent } from "../model/types";
+import { sceneFromModel, toRadians } from "./scene-from-model";
+import { SceneInput, degreesOf, foreignImageIds, modelFromScene, sameConfig } from "./model-from-scene";
+
+const sceneOf = (config: IllustrationConfig, breakpoint: Breakpoint = "desktop"): SceneInput[] =>
+  sceneFromModel(config, breakpoint).elements as unknown as SceneInput[];
+
+const changed = (elements: SceneInput[], id: string, updates: Partial<SceneInput>): SceneInput[] =>
+  elements.map((element) => (element.id === id ? { ...element, ...updates } : element));
+
+const raw = (element: Partial<SceneInput> & Pick<SceneInput, "id" | "type">): SceneInput => ({
+  x: 10,
+  y: 10,
+  width: 50,
+  height: 40,
+  angle: 0,
+  strokeColor: "#000000",
+  backgroundColor: "transparent",
+  strokeWidth: 1,
+  strokeStyle: "solid",
+  roundness: null,
+  isDeleted: false,
+  ...element,
+});
+
+describe("modelFromScene", () => {
+  const config = sampleConfig();
+
+  it("liest die eigene Szene fast verlustfrei zurück und ist danach stabil", () => {
+    const once = modelFromScene(config, "desktop", sceneOf(config));
+    expect(once.elements).toEqual({
+      ...config.elements,
+      arrow: { ...(config.elements.arrow as LineContent), points: [[0, 0], [1, 0]] },
+    });
+    expect(once.layouts.desktop!.items).toEqual(
+      config.layouts.desktop!.items.map((item) =>
+        item.id === "arrow" ? { id: "arrow", x: 300, y: 150, w: 100, h: 0, rotation: 0 } : item,
+      ),
+    );
+    expect(once.textStyles).toEqual(config.textStyles);
+    expect(sameConfig(modelFromScene(once, "desktop", sceneOf(once)), once)).toBe(true);
+  });
+
+  it("übernimmt geänderten Text zeilenweise", () => {
+    const next = modelFromScene(
+      config,
+      "desktop",
+      changed(sceneOf(config), "title", { originalText: "Lithium-Ionen\nLädt schnell" }),
+    );
+    expect((next.elements.title as TextContent).paragraphs).toEqual([
+      { style: "Head", runs: [{ text: "Lithium-Ionen" }] },
+      { style: "Text", runs: [{ text: "Lädt schnell" }] },
+    ]);
+  });
+
+  it("färbt bei neuer Textfarbe alle Runs", () => {
+    const next = modelFromScene(config, "desktop", changed(sceneOf(config), "title", { strokeColor: "#E40045" }));
+    const runs = (next.elements.title as TextContent).paragraphs.flatMap((paragraph) => paragraph.runs);
+    expect(runs.map((run) => run.color)).toEqual(["#E40045", "#E40045", "#E40045"]);
+  });
+
+  it("löscht in der Basis endgültig", () => {
+    const next = modelFromScene(config, "desktop", changed(sceneOf(config), "box", { isDeleted: true }));
+    expect(next.elements.box).toBeUndefined();
+    expect(next.layouts.desktop!.items.map((item) => item.id)).toEqual(["photo", "arrow", "title"]);
+  });
+
+  it("blendet im Mobil-Layout nur aus", () => {
+    const withMobile = createLayoutFrom(config, "mobile");
+    const scene = sceneOf(withMobile, "mobile").filter((element) => element.id !== "photo");
+    const next = modelFromScene(withMobile, "mobile", scene);
+    expect(next.layouts.mobile!.hidden).toEqual(["photo"]);
+    expect(next.elements.photo).toBeDefined();
+    expect(next.layouts.desktop).toEqual(config.layouts.desktop);
+  });
+
+  it("nimmt neue Formen auf", () => {
+    const next = modelFromScene(config, "desktop", [...sceneOf(config), raw({ id: "neu", type: "rectangle" })]);
+    expect(next.elements.neu).toEqual({ type: "rect", stroke: "#000000", strokeWidth: 1 });
+    expect(next.layouts.desktop!.items.at(-1)).toEqual({ id: "neu", x: 10, y: 10, w: 50, h: 40, rotation: 0 });
+  });
+
+  it("legt für neuen Text ein Textformat an, wenn keines existiert", () => {
+    const empty: IllustrationConfig = { ...emptyConfig(), layouts: { desktop: { width: 100, height: 100, items: [] } } };
+    const next = modelFromScene(empty, "desktop", [
+      raw({ id: "t", type: "text", originalText: "Hallo", fontSize: 20, textAlign: "left", verticalAlign: "top" }),
+    ]);
+    expect(next.textStyles).toEqual({ Text: { fontSize: 20, lineHeight: 25, fontWeight: 400, color: "#000000" } });
+    expect(next.elements.t).toEqual({
+      type: "text",
+      paragraphs: [{ style: "Text", runs: [{ text: "Hallo" }] }],
+      align: "left",
+      vAlign: "top",
+    });
+  });
+
+  it("übernimmt Duplikate bekannter Bilder samt Alt-Text und ignoriert fremde", () => {
+    const scene = [
+      ...sceneOf(config),
+      raw({ id: "kopie", type: "image", fileId: "https://cdn.example/zelle.png" }),
+      raw({ id: "fremd", type: "image", fileId: "a1b2c3" }),
+    ];
+    const next = modelFromScene(config, "desktop", scene);
+    expect(next.elements.kopie).toEqual({ type: "image", src: "https://cdn.example/zelle.png", alt: "Zellchemie" });
+    expect(next.elements.fremd).toBeUndefined();
+    expect(foreignImageIds(config, scene)).toEqual(["fremd"]);
+  });
+
+  it("rechnet gedrehte Linien in ungedrehte Punkte um", () => {
+    const next = modelFromScene(config, "desktop", [
+      ...sceneOf(config).filter((element) => element.id !== "arrow"),
+      raw({ id: "arrow", type: "arrow", x: 0, y: 0, angle: Math.PI / 2, points: [[0, 0], [100, 0]], endArrowhead: "triangle" }),
+    ]);
+    expect(next.layouts.desktop!.items.find((item) => item.id === "arrow")).toEqual({
+      id: "arrow",
+      x: 50,
+      y: -50,
+      w: 0,
+      h: 100,
+      rotation: 0,
+    });
+    expect((next.elements.arrow as LineContent).points).toEqual([[0, 0], [0, 1]]);
+  });
+
+  it("hält Bindungen zu ausgeblendeten Zielen", () => {
+    const bound: IllustrationConfig = {
+      ...createLayoutFrom(config, "mobile"),
+      elements: { ...config.elements, arrow: { ...(config.elements.arrow as LineContent), endBinding: "box" } },
+    };
+    const scene = sceneOf(bound, "mobile").filter((element) => element.id !== "box" && element.id !== "box__label");
+    expect((modelFromScene(bound, "mobile", scene).elements.arrow as LineContent).endBinding).toBe("box");
+  });
+});
+
+describe("Hilfen", () => {
+  it("normalisiert Winkel auf (-180, 180]", () => {
+    expect(degreesOf(toRadians(-26))).toBe(-26);
+    expect(degreesOf(Math.PI)).toBe(180);
+    expect(degreesOf((3 * Math.PI) / 2)).toBe(-90);
+  });
+
+  it("vergleicht Konfigurationen unabhängig von der Schlüsselreihenfolge", () => {
+    const config = sampleConfig();
+    const { altText, ...rest } = config;
+    expect(sameConfig(config, { altText, ...rest })).toBe(true);
+    expect(sameConfig(config, { ...config, altText: "anders" })).toBe(false);
+  });
+});
