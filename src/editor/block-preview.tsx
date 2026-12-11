@@ -21,7 +21,7 @@
 import React, { ReactElement } from "react";
 
 import { emptyConfig } from "../model/config";
-import { ElementContent, IllustrationConfig, LayoutItem, Paragraph, TextStyle } from "../model/types";
+import { ElementContent, IllustrationConfig, LayoutItem, Paragraph, ShapeContent, TextStyle } from "../model/types";
 import { BlockKind, BlockParts, blockParts } from "./block-ops";
 
 const PREVIEW_WIDTH = 56;
@@ -85,44 +85,54 @@ function TextBars({ item, paragraphs, align, styles }: { item: LayoutItem; parag
   );
 }
 
-function PreviewPart({ item, content, styles }: { item: LayoutItem; content: ElementContent; styles: Styles }): ReactElement | null {
+interface PartProps<C extends ElementContent> {
+  item: LayoutItem;
+  content: C;
+  styles: Styles;
+}
+
+/** Eine Form, samt Beschriftung wie auf der Fläche: mittig in der Form. */
+function PreviewShape({ item, content, styles }: PartProps<ShapeContent>): ReactElement {
+  const { x, y, w, h } = item;
+  const paint = {
+    fill: content.fill ?? "none",
+    stroke: content.stroke ?? "none",
+    strokeWidth: content.stroke === undefined ? 0 : 1,
+    vectorEffect: "non-scaling-stroke" as const,
+    "data-part": content.type,
+  };
+  const shape =
+    content.type === "rect" ? (
+      <rect x={x} y={y} width={w} height={h} rx={content.radius ?? 0} {...paint} />
+    ) : content.type === "ellipse" ? (
+      <ellipse cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} {...paint} />
+    ) : (
+      <polygon points={`${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`} {...paint} />
+    );
+  const label = content.label;
+  if (label === undefined || label.length === 0) return shape;
+  const labelHeight = label.reduce(
+    (sum, paragraph) => sum + (styles[paragraph.style]?.lineHeight ?? DEFAULT_FONT_SIZE * 1.2) * (item.fontScale ?? 1),
+    0,
+  );
+  const labelItem: LayoutItem = { ...item, y: y + (h - labelHeight) / 2, h: labelHeight };
+  return (
+    <g>
+      {shape}
+      <TextBars item={labelItem} paragraphs={label} align="center" styles={styles} />
+    </g>
+  );
+}
+
+function PreviewPart({ item, content, styles }: PartProps<ElementContent>): ReactElement | null {
   const { x, y, w, h } = item;
   switch (content.type) {
     case "text":
       return <TextBars item={item} paragraphs={content.paragraphs} align={content.align} styles={styles} />;
     case "rect":
     case "ellipse":
-    case "diamond": {
-      const paint = {
-        fill: content.fill ?? "none",
-        stroke: content.stroke ?? "none",
-        strokeWidth: content.stroke === undefined ? 0 : 1,
-        vectorEffect: "non-scaling-stroke" as const,
-        "data-part": content.type,
-      };
-      const shape =
-        content.type === "rect" ? (
-          <rect x={x} y={y} width={w} height={h} rx={content.radius ?? 0} {...paint} />
-        ) : content.type === "ellipse" ? (
-          <ellipse cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} {...paint} />
-        ) : (
-          <polygon points={`${x + w / 2},${y} ${x + w},${y + h / 2} ${x + w / 2},${y + h} ${x},${y + h / 2}`} {...paint} />
-        );
-      const label = content.label;
-      if (label === undefined || label.length === 0) return shape;
-      // Beschriftung wie auf der Fläche: mittig in der Form.
-      const labelHeight = label.reduce(
-        (sum, paragraph) => sum + (styles[paragraph.style]?.lineHeight ?? DEFAULT_FONT_SIZE * 1.2) * (item.fontScale ?? 1),
-        0,
-      );
-      const labelItem: LayoutItem = { ...item, y: y + (h - labelHeight) / 2, h: labelHeight };
-      return (
-        <g>
-          {shape}
-          <TextBars item={labelItem} paragraphs={label} align="center" styles={styles} />
-        </g>
-      );
-    }
+    case "diamond":
+      return <PreviewShape item={item} content={content} styles={styles} />;
     case "line":
     case "arrow":
       return (

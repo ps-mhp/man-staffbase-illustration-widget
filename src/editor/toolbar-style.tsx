@@ -472,6 +472,45 @@ interface TextStylesProps {
   breakpoint: ToolbarGroupProps["breakpoint"];
 }
 
+interface TextStyleSelectProps {
+  /** Gemeinsames Format der gewählten Texte oder `MIXED`. */
+  style: Shared<string>;
+  textStyles: IllustrationConfig["textStyles"];
+  disabled: boolean;
+  onChange: (style: string) => void;
+}
+
+/** Auswahl des Textformats; ein gemischter oder unbekannter Wert steht als gesperrter Eintrag da. */
+function TextStyleSelect({ style, textStyles, disabled, onChange }: TextStyleSelectProps): ReactElement {
+  const names = Object.keys(textStyles);
+  const unknown = style !== MIXED && !names.includes(style);
+  return (
+    <ToolSelect
+      label="Textformat"
+      title="Textformat der gewählten Texte"
+      value={style === MIXED ? "" : style}
+      disabled={disabled}
+      onChange={(event) => onChange(event.currentTarget.value)}
+    >
+      {style === MIXED && (
+        <option value="" disabled>
+          gemischt
+        </option>
+      )}
+      {unknown && (
+        <option value={style} disabled>
+          {style}
+        </option>
+      )}
+      {names.map((name) => (
+        <option key={name} value={name}>
+          {`${name} (${textStyles[name]!.fontSize} px)`}
+        </option>
+      ))}
+    </ToolSelect>
+  );
+}
+
 /**
  * Text: Format und Fett für freie Texte und Beschriftungen, Ausrichtung nur
  * für freie Texte (die Seite zeichnet Beschriftungen mittig). Format, Fett
@@ -486,37 +525,15 @@ function TextStyles({ context, config, update, breakpoint }: TextStylesProps): R
   const bold = boldValue(config, ids);
   const vAlign = vAlignValue(config, ids);
   const align = sceneControl(TEXT_ALIGN, context);
-  const names = Object.keys(config.textStyles);
-  const unknown = typeof style === "string" && style !== MIXED && !names.includes(style);
   return (
     <>
       {style !== undefined && (
-        <ToolSelect
-          label="Textformat"
-          title="Textformat der gewählten Texte"
-          value={style === MIXED ? "" : style}
+        <TextStyleSelect
+          style={style}
+          textStyles={config.textStyles}
           disabled={locked}
-          onChange={(event) => {
-            const next = event.currentTarget.value;
-            update((current) => setTextStyle(current, breakpoint, ids, next));
-          }}
-        >
-          {style === MIXED && (
-            <option value="" disabled>
-              gemischt
-            </option>
-          )}
-          {unknown && (
-            <option value={style} disabled>
-              {style}
-            </option>
-          )}
-          {names.map((name) => (
-            <option key={name} value={name}>
-              {`${name} (${config.textStyles[name]!.fontSize} px)`}
-            </option>
-          ))}
-        </ToolSelect>
+          onChange={(next) => update((current) => setTextStyle(current, breakpoint, ids, next))}
+        />
       )}
       {style !== undefined && (
         <Toggle

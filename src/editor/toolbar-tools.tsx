@@ -187,11 +187,11 @@ export function ToolbarTools({ api, state, pickImage, insertImage }: ToolbarGrou
   );
 }
 
-/** Ansicht, rechts in der Leiste: Zoom, Einpassen, Raster und Einrasten. */
-export function ToolbarView({ api, state }: ToolbarGroupProps): ReactElement {
+/** Zoom −, 100 % und + um die Mitte der Fläche. */
+function ZoomButtons({ api, state }: Pick<ToolbarGroupProps, "api" | "state">): ReactElement {
   const off = api === null;
   return (
-    <ToolbarGroup label="Ansicht" end>
+    <>
       <ToolButton
         label="Verkleinern"
         title="Verkleinern (Strg+−)"
@@ -215,6 +215,16 @@ export function ToolbarView({ api, state }: ToolbarGroupProps): ReactElement {
         disabled={off || state.zoom >= MAX_ZOOM}
         onClick={() => api !== null && zoomTo(api, state.zoom + ZOOM_STEP)}
       />
+    </>
+  );
+}
+
+/** Ansicht, rechts in der Leiste: Zoom, Einpassen, Raster und Einrasten. */
+export function ToolbarView({ api, state }: ToolbarGroupProps): ReactElement {
+  const off = api === null;
+  return (
+    <ToolbarGroup label="Ansicht" end>
+      <ZoomButtons api={api} state={state} />
       <ToolButton
         label="Alles einpassen"
         title="Alles einpassen (Umschalt+1)"
