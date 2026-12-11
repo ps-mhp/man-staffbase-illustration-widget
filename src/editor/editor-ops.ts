@@ -61,8 +61,11 @@ export function addImage(
 ): IllustrationConfig {
   const layout = config.layouts[breakpoint];
   if (layout === undefined) return config;
-  const width = media.width ?? DEFAULT_IMAGE.width;
-  const height = media.height ?? DEFAULT_IMAGE.height;
+  // Ohne oder mit Größe 0 (etwa SVG ohne Maße) die Vorgabe, sonst teilte die Skalierung durch 0.
+  const { width: givenWidth = 0, height: givenHeight = 0 } = media;
+  const known = givenWidth > 0 && givenHeight > 0;
+  const width = known ? givenWidth : DEFAULT_IMAGE.width;
+  const height = known ? givenHeight : DEFAULT_IMAGE.height;
   const scale = Math.min(1, (layout.width * 0.5) / width, (layout.height * 0.5) / height);
   const w = round2(width * scale);
   const h = round2(height * scale);

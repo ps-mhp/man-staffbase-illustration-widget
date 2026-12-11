@@ -49,6 +49,10 @@ describe("Editor-Operationen", () => {
     const small = addImage(sampleConfig(), "desktop", { url: "u" }, "klein");
     expect(small.elements.klein).toEqual({ type: "image", src: "u", alt: "" });
     expect(small.layouts.desktop!.items.at(-1)).toMatchObject({ w: 333.33, h: 250 });
+    for (const size of [{ width: 0, height: 0 }, { width: 800, height: 0 }]) {
+      const zero = addImage(sampleConfig(), "desktop", { url: "u", ...size }, "null");
+      expect(zero.layouts.desktop!.items.at(-1)).toMatchObject({ w: 333.33, h: 250 });
+    }
   });
 
   it("findet Bilder ohne Datei und ordnet ihnen eine zu", () => {
