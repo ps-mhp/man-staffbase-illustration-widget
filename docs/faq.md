@@ -6,29 +6,32 @@ Antwort: Die gewählte Datei ist keine IDML-Datei, oft eine `.indd`. Öffnen
 Sie die Grafik in InDesign und exportieren Sie sie über **Datei →
 Exportieren** im Format **InDesign Markup (IDML)**.
 
-**Frage:** Bei einem verknüpften Bild steht „Als SVG oder PNG exportieren“.
+**Frage:** Bei einem Bild steht „In Illustrator als PNG/SVG exportieren oder mit PDF-Kompatibilität speichern“.
 
-Antwort: Das Bild ist eine Illustrator-Datei (`.ai`), die Browser nicht
-anzeigen können. Exportieren Sie die Grafik in InDesign zusätzlich über
-**Datei → Exportieren** als **HTML** und wählen oder ziehen Sie die Bilder
-aus dem Ordner `<Name>-web-resources/image` in den Import. Sie heißen wie in
-InDesign und werden von selbst hochgeladen und zugeordnet. Einzeln geht es
-auch: In Illustrator als SVG oder PNG exportieren und mit gleichem Namen in
-den Import ziehen.
+Antwort: Der Import wandelt `.ai`-Dateien im Browser in PNG um. Das geht nur,
+wenn die Datei mit PDF-Kompatibilität gespeichert ist (in Illustrator
+**Datei → Speichern unter**, Option **PDF-kompatible Datei erstellen**; das
+ist Standard). Speichern Sie die Datei so neu, oder exportieren Sie sie als
+SVG oder PNG und wählen Sie diese Datei mit **Datei wählen**.
 
-**Frage:** Der Import meldet „Bitte als PNG oder SVG exportieren (z. B. InDesign → Export → HTML liefert passende PNGs).“
+**Frage:** Bei einem Bild steht „Mediathek zeigt nur Bilder – .ai hier per Datei wählen“.
 
-Antwort: Sie haben eine `.ai`-, `.eps`- oder `.pdf`-Datei gewählt. Browser
-können sie nicht anzeigen, deshalb lädt der Import sie nicht hoch. Nehmen Sie
-die PNGs aus dem HTML-Export von InDesign.
+Antwort: Die Mediathek-Leiste zeigt nur Bilder, keine `.ai`-Dateien. Wählen
+Sie die `.ai`-Datei mit **Datei wählen** vom Rechner; sie wird umgewandelt
+und hochgeladen.
 
-**Frage:** Woher kommen die Bilder?
+**Frage:** Welche Datei nimmt der Import, wenn es ein Bild mehrfach gibt?
 
-Antwort: Aus dem HTML-Export von InDesign (**Datei → Exportieren** als
-**HTML**). Im Ordner `<Name>-web-resources/image` liegt jedes verknüpfte
-Bild als PNG mit demselben Namen. Wählen Sie diese Bilder zusammen mit der
-IDML-Datei oder ziehen Sie den Ordner in den Import. Passende Bilder werden
-automatisch in die Mediathek hochgeladen und zugeordnet.
+Antwort: Die schärfste: zuerst die Datei mit genau dem Namen aus InDesign
+(etwa die `.ai` selbst), dann eine `.svg`, dann ein Pixelbild (`.png`,
+`.jpg`, `.webp`), zuletzt eine `.pdf`. Das PNG wird doppelt so breit wie der
+Rahmen in InDesign erzeugt, höchstens 4096 px.
+
+**Frage:** Ich habe nur die IDML und den HTML-Export, keine `.ai`-Dateien.
+
+Antwort: Das reicht. Im Ordner `<Name>-web-resources/image` des HTML-Exports
+liegt jedes verknüpfte Bild als PNG mit demselben Namen. Ziehen Sie den
+Ordner zusammen mit der IDML-Datei in den Import.
 
 **Frage:** Warum reicht der HTML-Export nicht?
 
@@ -37,11 +40,11 @@ sie und die Texte auf der Fläche stehen. Diese Angaben stehen nur in der
 IDML-Datei. Sie bleibt deshalb die Quelle; der HTML-Export liefert nur die
 Bilder.
 
-**Frage:** Im Import steht „„Datei.png“ passt zu keinem verknüpften Bild.“
+**Frage:** Im Import steht „Nicht zugeordnet: Datei.png“.
 
 Antwort: Der Dateiname gleicht keinem Bild aus InDesign; die Datei wurde
 nicht hochgeladen. Benennen Sie sie wie das Bild in InDesign (die Endung ist
-egal) oder ordnen Sie sie über **Wählen** beim passenden Bild zu.
+egal) oder wählen Sie sie beim passenden Bild mit **Datei wählen**.
 
 **Frage:** Im Kopf des Fensters steht „1 Bild ohne Datei“.
 

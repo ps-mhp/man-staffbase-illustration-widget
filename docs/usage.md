@@ -11,22 +11,22 @@
 2. Setzen Sie das Widget **Illustration** auf die Seite und öffnen Sie seine
    Einstellungen. Das Fenster **Illustration bearbeiten** öffnet sich von
    selbst; sonst klicken Sie auf **Illustration bearbeiten**.
-3. Klicken Sie auf **Aus InDesign importieren (.idml)**. Wählen Sie unter
-   **IDML-Datei und Bilder** die IDML-Datei und die Bilder zusammen aus, oder
-   ziehen Sie die IDML-Datei und den Ordner `image` vom Rechner in das
-   Fenster. Bilder, deren Name zu einem verknüpften Bild passt, werden in die
-   Mediathek hochgeladen und von selbst zugeordnet. Andere Bilder werden
-   nicht hochgeladen.
-4. Gibt es mehrere gefüllte Flächen, wählen Sie unter **Zeichenfläche**, welche
+3. Klicken Sie auf **Aus InDesign importieren (.idml)**. Ziehen Sie den
+   ganzen Ordner mit der IDML-Datei und den Grafiken (`.ai`, `.svg`, `.png`)
+   in die Fläche oder klicken Sie auf **Ordner wählen** bzw. **Dateien
+   wählen**. Der Import findet die Grafiken über den Dateinamen, wandelt
+   `.ai`-Dateien automatisch in PNG um, lädt sie in die Mediathek hoch und
+   ordnet sie zu. Andere Dateien im Ordner (etwa `.html` oder die PDF der
+   Seite) werden ignoriert.
+4. Steht dort „2 Bilder gefunden“, ist alles da. Fehlt ein Bild, steht es
+   darunter: wählen Sie es mit **Datei wählen** vom Rechner (auch `.ai`)
+   oder mit **Aus Mediathek**. Bilder ohne Datei können Sie auch später
+   zuordnen.
+5. Gibt es mehrere gefüllte Flächen, wählen Sie unter **Zeichenfläche**, welche
    den Rahmen der Grafik bildet. Voreingestellt ist die größte.
-5. Prüfen Sie unter **Schriftgrößen fürs Web** die Größe je Absatzformat.
-   `Infografik_Text` ist mit 14 px und `Infografik_Head` mit 28 px
-   vorbelegt, alle anderen mit ihrer Druckgröße.
-6. Prüfen Sie unter **Verknüpfte Bilder** die Zuordnung. Während ein Bild
-   hochgeladen wird, steht dort „wird hochgeladen …“, danach der Dateiname.
-   Fehlende Bilder ziehen Sie vom Rechner nach, wählen sie über **Wählen**
-   aus der Mediathek oder ziehen sie aus der Mediathek auf die Liste. Bilder
-   ohne Datei können Sie auch später zuordnen.
+6. Unter **Schriftgrößen fürs Web** (aufklappen) lassen sich die Größen je
+   Absatzformat ändern. `Infografik_Text` ist mit 14 px und `Infografik_Head`
+   mit 28 px vorbelegt, alle anderen mit ihrer Druckgröße.
 7. Klicken Sie auf **Importieren**, sobald alle Uploads fertig sind. Ersetzt der Import eine vorhandene
    Grafik, bestätigen Sie mit **Ersetzen**.
 8. Lesen Sie die Hinweise des Imports (etwa „1 Polygon wurde als Rechteck
