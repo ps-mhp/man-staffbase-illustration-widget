@@ -4,8 +4,9 @@ Mit dem Widget **Illustration** stellen Sie Infografiken auf eine Seite, deren
 Texte echte Texte bleiben: Sie werden mit der Seite übersetzt, lassen sich
 durchsuchen und bleiben auf jedem Bildschirm scharf. Die Grafik entsteht
 entweder aus einer InDesign-Datei (IDML) oder wird im Editor gezeichnet –
-mit Rechtecken, Ellipsen, Linien, Pfeilen, Texten und Bildern aus der
-Mediathek.
+mit Rechtecken, Ellipsen, Rauten, Linien, Pfeilen, Verbindern, Texten,
+Bildern aus der Mediathek, Icons aus der Icon-Bibliothek und fertigen
+Bausteinen wie Kennzahl, Schrittkette oder Zeitstrahl.
 
 Jede Grafik hat ein Layout für den Desktop und auf Wunsch ein eigenes für
 Mobilgeräte. Beide zeigen dieselben Elemente; nur Lage und Größe
@@ -26,7 +27,8 @@ im Vollbild öffnet.
 
 Auf der Seite selbst zeigt das Widget die Grafik wie für Leser:innen.
 Bearbeitet wird in einem eigenen Vollbild-Fenster **Illustration
-bearbeiten**. Im Editor erscheinen Texte in Helvetica, auf der Seite in MAN
+bearbeiten**; gezeichnet wird dort mit der [Werkzeugleiste](toolbar.md)
+über der Fläche. Im Editor erscheinen Texte in Helvetica, auf der Seite in MAN
 Europe Condensed; Zeilenumbrüche können sich deshalb leicht verschieben.
 Prüfen Sie das Ergebnis über die Ansichten **Desktop** und **Mobil** im Kopf
 des Fensters oder in der Seitenvorschau.

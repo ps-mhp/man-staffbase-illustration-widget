@@ -38,6 +38,17 @@ gut aussieht, beachten Sie beim Anlegen der Grafik die folgenden Vorgaben.
   werden ersetzt; ihre Laufweite kann abweichen. Auch deshalb braucht jeder
   Rahmen Puffer.
 
+## Im Editor zeichnen
+
+- **Textformate.** Nutzen Sie `Infografik_Text` und `Infografik_Head`. Jeder
+  Baustein legt sie an, falls sie fehlen (14 px bzw. 28 px fett).
+- **Puffer auch im Editor.** Ein Text, den Sie per Klick schreiben, ist
+  genau so breit wie der deutsche Text. Ziehen Sie ihn danach an der Seite
+  breiter; dann bricht er im Rahmen um und hat Platz für Übersetzungen. Die
+  Platzhalter der Bausteine sind kurz; lassen Sie beim Ersetzen Puffer.
+- **Farben.** Die MAN-Farben stehen in der Farbwahl der Gruppe **Stil**
+  oben.
+
 ## Bilder
 
 - Speichern Sie `.ai`-Dateien mit PDF-Kompatibilität (Illustrator:

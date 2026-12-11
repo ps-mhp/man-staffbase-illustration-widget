@@ -44,21 +44,57 @@ Bevor Sie eine Grafik in InDesign anlegen oder zeichnen: Lesen Sie die
 
 ## Eine Grafik selbst zeichnen
 
+Alle Knöpfe der Leiste über der Fläche beschreibt die Seite
+[Werkzeugleiste](toolbar.md).
+
 1. Öffnen Sie das Fenster **Illustration bearbeiten** wie oben und klicken
    Sie auf **Leere Zeichenfläche**.
 2. Legen Sie rechts unter **Zeichenfläche Desktop** die **Breite (px)** und
    **Höhe (px)** fest und wählen Sie eine **Hintergrundfarbe** oder über
    **Hintergrundbild wählen** ein Hintergrundbild.
-3. Zeichnen Sie mit den Werkzeugen über der Fläche Rechtecke, Ellipsen,
-   Rauten, Linien, Pfeile und Texte.
-4. Färben Sie die Auswahl über die Farbleiste über der Fläche: das „A“
-   (Tooltip **Linie und Text**) für Linien- und Textfarbe, der Farbeimer
-   (Tooltip **Füllung**) für die Füllung. Die MAN-Farben stehen oben, jede
-   andere Farbe lässt sich frei wählen.
-5. Bilder fügen Sie über **Bild einfügen** ein oder ziehen sie aus der
-   Mediathek auf die Fläche.
-6. Tragen Sie den **Alternativtext** ein, klicken Sie auf **Übernehmen** und
-   speichern Sie die Seite.
+3. **Formen:** Wählen Sie in der Gruppe **Werkzeuge** **Rechteck** (R),
+   **Ellipse** (O), **Raute** (D) oder **Linie** (L) und ziehen Sie die Form
+   auf der Fläche auf. Danach ist wieder die **Auswahl** aktiv. Für mehrere
+   Formen nacheinander schalten Sie **Werkzeug behalten** ein.
+4. **Farbe und Strich:** Wählen Sie ein Element und stellen Sie es in der
+   Gruppe **Stil** ein: **Linie und Text**, **Füllung**, **Strichstärke**,
+   **Strichart** und **Ecken**. Die MAN-Farben stehen oben, jede andere
+   Farbe lässt sich frei wählen. Ohne Auswahl gilt die Einstellung für das
+   nächste Element.
+5. **Text:** Wählen Sie **Text** (T), klicken Sie auf die Fläche und
+   schreiben Sie. Eine Form beschriften Sie per Doppelklick auf die Form.
+   **Textformat**, **Fett** und die Ausrichtung stellen Sie unter **Stil**
+   ein.
+6. **Verbinder:** Wählen Sie eine Form, dann mit Umschalt+Klick eine zweite,
+   und klicken Sie auf **Verbinden**. Der Pfeil führt von der ersten zur
+   zweiten Form und folgt, wenn Sie eine der Formen verschieben. Unter
+   **Stil** schalten Sie ihn bei **Verbinder** auf **Rechtwinklig**. Auch
+   ein Pfeil, den Sie mit **Pfeil** (A) von Form zu Form ziehen, dockt an.
+7. **Icons:** Klicken Sie in der Gruppe **Einfügen** auf **Icon einfügen**,
+   suchen Sie ein Icon und fügen Sie es mit Doppelklick oder **Einfügen**
+   ein. Die Farbe ändern Sie über **Linie und Text**.
+8. **Bausteine:** Unter **Bausteine** fügen Sie fertige Vorlagen ein, etwa
+   **Kennzahl**, **Schrittkette** oder **Zeitstrahl**. Ersetzen Sie die
+   Platzhaltertexte: Ein Doppelklick wählt einen Teil, ein weiterer
+   Doppelklick auf einen Text bearbeitet ihn.
+9. **Bilder:** Klicken Sie auf **Bild einfügen** und wählen Sie ein Bild aus
+   der Mediathek, oder ziehen Sie es aus der Mediathek auf die Fläche.
+10. **Anordnen:** Wählen Sie mehrere Elemente mit Umschalt+Klick oder einem
+    aufgezogenen Rahmen. In der Gruppe **Anordnen** richten Sie sie über
+    **Ausrichten** aus oder verteilen sie gleichmäßig; **Ebene** legt
+    Elemente nach vorn oder hinten.
+11. **Gruppieren:** Wählen Sie zusammengehörige Elemente und klicken Sie auf
+    **Gruppieren** (Strg+G). Die Gruppe bewegt, richtet und dreht sich
+    danach als Ganzes. Elemente, die nicht verrutschen sollen, etwa einen
+    Rahmen im Hintergrund, **sperren** Sie.
+12. **Mobil:** Legen Sie bei Bedarf ein eigenes Mobil-Layout an (siehe
+    unten).
+13. Tragen Sie den **Alternativtext** ein, klicken Sie auf **Übernehmen** und
+    speichern Sie die Seite.
+
+Einen Schritt nehmen Sie mit **Rückgängig** im Kopf des Fensters zurück.
+Strg+Z auf der Fläche nimmt eingefügte Icons, Bausteine und Bilder nicht
+zurück (siehe [Werkzeugleiste](toolbar.md)).
 
 ## Ein eigenes Mobil-Layout anlegen
 
@@ -67,7 +103,10 @@ Bevor Sie eine Grafik in InDesign anlegen oder zeichnen: Lesen Sie die
 2. Klicken Sie auf **Eigene Mobil-Version erstellen**. Das Mobil-Layout
    beginnt als Kopie des Desktop-Layouts.
 3. Ordnen Sie die Elemente für das Handy neu an, etwa untereinander, und
-   passen Sie rechts die Größe der Zeichenfläche an.
+   passen Sie rechts die Größe der Zeichenfläche an. Die Werkzeugleiste
+   wirkt jetzt auf das Mobil-Layout; Gruppen und Sperre gelten je Layout.
+   Die Bausteine **Schrittkette**, **Zeitstrahl** und **Vergleich** stellen
+   ihre Teile in der schmalen Fläche untereinander.
 4. Ein Element, das auf dem Handy fehlen soll, löschen Sie auf der Fläche
    des Reiters **Mobil**. Es bleibt im Desktop-Layout und steht rechts unter
    **Auf Mobil ausgeblendet**; dort holen Sie es mit **Wieder einblenden**

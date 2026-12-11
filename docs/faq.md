@@ -99,13 +99,64 @@ Antwort: Die Grafik wäre zu klein zum Lesen, und unter **Wenn die Grafik zu
 schmal wird** ist der Link eingestellt. Legen Sie ein eigenes Mobil-Layout
 an oder stellen Sie auf **Skalieren** um.
 
-**Frage:** Eine Einstellung aus der Leiste der Fläche springt sofort zurück.
+**Frage:** Warum fehlen Deckkraft, Handzeichnung oder andere Schriften?
 
 Antwort: Die Seite zeichnet nur, was die Grafik speichern kann. Nicht
-unterstützt sind Deckkraft, Füllmuster, der handgezeichnete Stil, Gruppen,
-Links, Sperren, Zuschneiden von Bildern, runde Ecken an Linien, Rauten und
-Bildern, gebogene und gewinkelte Pfeile sowie gestrichelte Formen. Der Editor
-setzt sie zurück; die meisten davon blendet er gar nicht erst ein. Jede
-Pfeilspitze wird zum gefüllten Dreieck, gepunktete Linien werden
-gestrichelt. Farben, Strichstärke, gestrichelte Linien und runde Ecken an
-Rechtecken bleiben frei wählbar.
+unterstützt sind Deckkraft, Füllmuster, der handgezeichnete Stil, andere
+Schriften, Links, Zuschneiden von Bildern, runde Ecken an Linien, Rauten und
+Bildern, gebogene Pfeile sowie gestrichelte Formen. Die
+[Werkzeugleiste](toolbar.md) bietet sie deshalb nicht an. Kommen sie auf
+anderem Weg auf die Fläche, etwa über das Kontextmenü, setzt der Editor sie
+sofort zurück. Jede Pfeilspitze wird zum gefüllten Dreieck, gepunktete
+Linien werden gestrichelt. Frei wählbar bleiben Farben, Strichstärke,
+gestrichelte Linien und Pfeile, runde Ecken an Rechtecken, rechtwinklige
+Pfeile, Gruppen und Sperre.
+
+**Frage:** Ein Element lässt sich nicht anklicken.
+
+Antwort: Es ist gesperrt. Klicken Sie auf eine leere Stelle der Fläche,
+damit nichts gewählt ist, und dann in der Gruppe **Einfügen** auf **Alle
+entsperren**. Die entsperrten Elemente sind danach gewählt; sperren Sie, was
+gesperrt bleiben soll, wieder mit **Sperren**. Zeichenfläche und
+Hintergrundbild bleiben immer gesperrt.
+
+**Frage:** Wie tausche ich ein Icon aus?
+
+Antwort: Wählen Sie das Icon, klicken Sie in der Gruppe **Einfügen** auf
+**Icon einfügen** und wählen Sie ein anderes Icon. Es ersetzt das gewählte.
+Liegt das Icon in einer Gruppe, etwa in der **Icon-Kachel**, wählen Sie es
+zuerst mit Doppelklick einzeln.
+
+**Frage:** Die Pfeilspitze lässt sich an meiner Linie nicht einschalten.
+
+Antwort: Pfeilspitzen gibt es nur an Pfeilen. Löschen Sie die Linie und
+zeichnen Sie mit **Pfeil** (A) neu, oder verbinden Sie zwei Formen mit
+**Verbinden**.
+
+**Frage:** Bei der Beschriftung einer Form fehlt die Ausrichtung.
+
+Antwort: Beschriftungen in Formen stehen auf der Seite immer mittig. Die
+Ausrichtung gibt es nur für freie Texte. Brauchen Sie einen links- oder
+obenbündigen Text in einer Form, legen Sie einen freien Text darüber und
+gruppieren Sie beide.
+
+**Frage:** „Verbinden“ oder „Gleiche Breite“ ist gesperrt.
+
+Antwort: **Verbinden** braucht genau zwei gewählte Formen (Rechteck,
+Ellipse, Raute, freier Text, Bild oder Icon); Linien, Pfeile und Gesperrtes
+zählen nicht. **Gleiche Breite** und **Gleiche Höhe** brauchen mindestens
+zwei einzelne Formen, Bilder oder Texte; Gruppen, Linien und Pfeile zählen
+nicht.
+
+**Frage:** Strg+Z nimmt ein eingefügtes Icon oder einen Baustein nicht zurück.
+
+Antwort: Icons, Bausteine und Bilder fügt der Editor in die Grafik selbst
+ein, nicht als Zeichenschritt der Fläche. Das gilt auch für **Textformat**,
+**Fett** und **Ausrichtung senkrecht**. Nehmen Sie solche Schritte mit
+**Rückgängig** im Kopf des Fensters zurück.
+
+**Frage:** Im Reiter „Mobil“ ist die Werkzeugleiste gesperrt.
+
+Antwort: Es gibt noch kein eigenes Mobil-Layout; der Reiter zeigt die
+Desktop-Grafik verkleinert. Klicken Sie auf **Eigene Mobil-Version
+erstellen**.

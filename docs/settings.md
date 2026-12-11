@@ -11,12 +11,14 @@ Feld `illustration`.
 | Bereich | Inhalt |
 | --- | --- |
 | Kopf | Name des Widgets, Status („1 Element geändert · 1 Bild ohne Datei“), Rückgängig/Wiederholen, Umschalter **Editor · Desktop · Tablet · Mobil** für die Vorschau, Hilfe, **Abbrechen** und **Übernehmen**. |
-| Mitte | Die Reiter **Desktop** und **Mobil**, daneben die Farbleiste, **Bild einfügen** und **Aus InDesign importieren (.idml)**; darunter die Zeichenfläche mit den Werkzeugen. |
+| Mitte | Die Reiter **Desktop** und **Mobil**, daneben **Aus InDesign importieren (.idml)**; darunter die Werkzeugleiste (siehe [Werkzeugleiste](toolbar.md)) und die Zeichenfläche. |
 | Rechts | **Einstellungen** des gewählten Layouts und der ganzen Grafik. |
 
 **Rückgängig** und **Wiederholen** im Kopf nehmen ganze Bearbeitungsschritte
 zurück, auch geänderte Einstellungen; Strg+Z auf der Fläche nimmt nur
-Zeichenschritte zurück. Beschriftungen in Formen erhalten bei jeder
+Zeichenschritte zurück. Eingefügte Icons, Bausteine und Bilder sowie
+**Textformat**, **Fett** und **Ausrichtung senkrecht** aus der Werkzeugleiste
+nimmt nur **Rückgängig** im Kopf zurück. Beschriftungen in Formen erhalten bei jeder
 Aktualisierung der Fläche eine feste Kennung; ältere Strg+Z-Schritte für
 diese Beschriftungen wirken danach nicht mehr.
 
