@@ -25,6 +25,7 @@ import {
   lineBindings,
   matchSizeSelection,
   reorderSelection,
+  resizedTexts,
   rotateSelection,
 } from "./arrange-ops";
 import { SceneInput, modelFromScene } from "./model-from-scene";
@@ -246,6 +247,37 @@ describe("matchSizeSelection", () => {
   it("übernimmt die Größe ins Modell (Rundweg)", () => {
     const model = modelOf(config, matchSizeSelection(scene, select("a", "b"), "width", { stamp: STAMP }));
     expect(itemOf(model, "a")).toMatchObject({ x: 100, w: 100 });
+  });
+});
+
+describe("resizedTexts", () => {
+  const scene = sceneOf(boardConfig());
+  /** Ein freier Text `note`, 80 breit, über a. */
+  const note = { ...byId(scene, "a"), id: "note", type: "text", y: 20, width: 80, height: 20, boundElements: null };
+  const withNote = [...scene, note];
+
+  it("nennt Beschriftungen von Formen, deren Breite oder Höhe sich geändert hat", () => {
+    // c wird 200 breit: a und b ziehen nach, b mit Beschriftung.
+    const wideC = scene.map((element) => (element.id === "c" ? { ...element, width: 200 } : element));
+    const wide = matchSizeSelection(wideC, select("a", "b", "c"), "width", { stamp: STAMP });
+    expect(resizedTexts(wideC, wide)).toEqual([labelIdOf("b")]);
+    const tall = matchSizeSelection(scene, select("a", "b"), "height", { stamp: STAMP });
+    // b ist schon die höchste: nur a ändert sich, und a hat keine Beschriftung.
+    expect(resizedTexts(scene, tall)).toEqual([]);
+  });
+
+  it("nennt freien Text, dessen Breite oder Höhe sich geändert hat", () => {
+    const next = matchSizeSelection(withNote, select("a", "note"), "width", { stamp: STAMP });
+    expect(byId(next, "note").width).toBe(80);
+    expect(byId(next, "a").width).toBe(80);
+    const wider = matchSizeSelection(withNote, select("b", "note"), "width", { stamp: STAMP });
+    expect(resizedTexts(withNote, wider)).toEqual(["note"]);
+  });
+
+  it("nennt nichts, wenn nur Lage oder Drehung sich ändern", () => {
+    expect(resizedTexts(scene, alignSelection(scene, select("a", "b"), "left", undefined, { stamp: STAMP }))).toEqual([]);
+    expect(resizedTexts(scene, rotateSelection(scene, select("b"), { stamp: STAMP }))).toEqual([]);
+    expect(resizedTexts(scene, scene)).toEqual([]);
   });
 });
 

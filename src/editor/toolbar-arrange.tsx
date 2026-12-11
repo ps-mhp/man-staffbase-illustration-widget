@@ -16,7 +16,8 @@
  * Duplizieren, Löschen. Die Leiste ändert die Szene (`updateScene`, ein
  * Undo-Schritt wie die CI-Farbleiste); der Host liest sie danach wie jede
  * Nutzeraktion ins Modell zurück. So bleibt Strg+Z auf der Fläche stimmig.
- * Die Rechnung steckt in `arrange-ops.ts`.
+ * Die Rechnung steckt in `arrange-ops.ts`; Texte, deren Rahmen sich ändert,
+ * bricht der Host im selben Schritt neu um (`refreshTexts`).
  */
 
 import React, { ReactElement, useEffect, useMemo, useState } from "react";
@@ -63,9 +64,11 @@ import {
   lineBindings,
   matchSizeSelection,
   reorderSelection,
+  resizedTexts,
   rotateSelection,
 } from "./arrange-ops";
 import { newElementId } from "./editor-ops";
+import { refreshTexts } from "./excalidraw-host";
 import { ToolbarGroup } from "./toolbar-group";
 import { ToolbarGroupProps } from "./toolbar-state";
 
@@ -272,7 +275,9 @@ export function ToolbarArrange({ api, state, config, breakpoint }: ToolbarGroupP
     if (api === null) return;
     const elements = sceneOf(api);
     const next = change(elements, api.getAppState().selectedElementIds, contextOf(api));
-    if (next !== elements) commit(api, next);
+    if (next === elements) return;
+    const texts = resizedTexts(elements, next);
+    commit(api, texts.length > 0 ? refreshTexts(next, texts) : next);
   };
   const duplicate = (): void => {
     if (api === null) return;

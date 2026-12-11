@@ -21,6 +21,13 @@ import { ToolbarArrange } from "./toolbar-arrange";
 import { FakeCanvas, FakeElement, fakeCanvas } from "./toolbar-state.testing";
 import { renderToolbarGroup } from "./toolbar.testing";
 
+/** Der Host bricht Texte nach Größenänderungen neu um; hier nachgebildet. */
+const mockRefresh = jest.fn((elements: unknown[], _ids?: unknown) => elements);
+jest.mock("./excalidraw-host", () => ({
+  refreshTexts: (elements: unknown[], ids: unknown) => mockRefresh(elements, ids),
+}));
+beforeEach(() => mockRefresh.mockClear());
+
 const select = (...ids: string[]): Record<string, true> => Object.fromEntries(ids.map((id) => [id, true]));
 
 /** Die Tafel aus `arrange-ops.testing` auf einer nachgebauten Fläche, `ids` gewählt. */
@@ -122,6 +129,35 @@ describe("ToolbarArrange", () => {
     await user.click(button("Gleiche Höhe"));
     expect(["a", "b", "c"].map((id) => element(canvas, id).height)).toEqual([60, 60, 60]);
     expect(canvas.updateScene).toHaveBeenCalledTimes(2);
+  });
+
+  it("bricht Beschriftungen nach gleicher Breite sofort neu um, im selben Undo-Schritt", async () => {
+    const config = boardConfig();
+    // c wird 200 breit: a und b ziehen nach, b mit Beschriftung.
+    const elements = (sceneOf(config) as unknown as FakeElement[]).map((candidate) =>
+      candidate.id === "c" ? { ...candidate, width: 200 } : candidate,
+    );
+    const canvas = fakeCanvas(elements, { selectedElementIds: select("a", "b", "c") });
+    mockRefresh.mockImplementationOnce((scene: unknown[]) =>
+      (scene as FakeElement[]).map((candidate) => (candidate.id === labelIdOf("b") ? { ...candidate, text: "umgebrochen" } : candidate)),
+    );
+    const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+    await user.click(button("Ausrichten"));
+    await user.click(button("Gleiche Breite"));
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    expect(mockRefresh).toHaveBeenCalledWith(expect.any(Array), [labelIdOf("b")]);
+    expect(canvas.updateScene).toHaveBeenCalledTimes(1);
+    expect(element(canvas, "b").width).toBe(200);
+    expect(element(canvas, labelIdOf("b")).text).toBe("umgebrochen");
+  });
+
+  it("bricht beim reinen Verschieben nichts neu um", async () => {
+    const { canvas, config } = board("a", "c");
+    const { user } = renderToolbarGroup(ToolbarArrange, { canvas, config });
+    await user.click(button("Ausrichten"));
+    await user.click(button("Rechts ausrichten"));
+    expect(canvas.updateScene).toHaveBeenCalledTimes(1);
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 
   it("dreht um 90° und schreibt die Drehung ins Modell", async () => {

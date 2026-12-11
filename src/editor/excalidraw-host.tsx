@@ -27,7 +27,7 @@ import {
   restoreElements,
 } from "@excalidraw/excalidraw";
 import excalidrawCss from "@excalidraw/excalidraw/index.css";
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 
 import { Breakpoint, IllustrationConfig } from "../model/types";
@@ -398,3 +398,50 @@ export function applySceneColor(api: ExcalidrawImperativeAPI, target: ColorTarge
   });
   if (icons.size > 0) api.addFiles(iconFiles([...icons.values()]));
 }
+
+const isLiveText = <T extends ExcalidrawElement>(element: T): element is T & ExcalidrawTextElement =>
+  element.type === "text" && !element.isDeleted;
+
+/** Neu umgebrochen: Text und Maße von Excalidraw; eine Beschriftung behält ihre Mitte in der Form. */
+function rewrapped(element: ExcalidrawTextElement, fresh: ExcalidrawTextElement): Partial<ExcalidrawTextElement> {
+  const { text, width, height } = fresh;
+  if (element.containerId === null) return { text, width, height, x: fresh.x, y: fresh.y };
+  return { text, width, height, x: element.x + (element.width - width) / 2, y: element.y + (element.height - height) / 2 };
+}
+
+const changes = (element: ExcalidrawTextElement, updates: Partial<ExcalidrawTextElement>): boolean =>
+  (Object.keys(updates) as (keyof ExcalidrawTextElement)[]).some((key) => updates[key] !== element[key]);
+
+/**
+ * Bricht die Texte `ids` neu um, wie Excalidraw beim Laden
+ * (`restoreElements` mit `refreshDimensions`, so wie `sceneElements`): freier
+ * Text in seiner Breite, Beschriftungen in ihrer Form, immer aus dem ganzen
+ * Text (`originalText`). Für die Leiste, nachdem sie Größen geändert hat;
+ * Excalidraw selbst bräche erst beim nächsten Laden um. Ohne Änderung kommt
+ * `elements` selbst zurück.
+ */
+export function refreshTexts<E extends { readonly id: string }>(elements: readonly E[], ids: Iterable<string>): readonly E[] {
+  const wanted = new Set(ids);
+  const scene = elements as unknown as readonly ExcalidrawElement[];
+  const texts = scene.filter((element): element is ExcalidrawTextElement => wanted.has(element.id) && isLiveText(element));
+  if (texts.length === 0) return elements;
+  const byId = new Map(scene.map((element) => [element.id, element]));
+  const containers = texts.flatMap((text) => {
+    const container = text.containerId === null ? undefined : byId.get(text.containerId);
+    return container === undefined ? [] : [container];
+  });
+  const whole = texts.map((text) => ({ ...text, text: text.originalText }));
+  const restored = restoreElements([...containers, ...whole], null, { refreshDimensions: true, repairBindings: true });
+  const fresh = new Map(restored.filter(isLiveText).map((text) => [text.id, text]));
+  let dirty = false;
+  const next = scene.map((element) => {
+    const refreshed = fresh.get(element.id);
+    if (refreshed === undefined || !isLiveText(element) || !wanted.has(element.id)) return element;
+    const updates = rewrapped(element, refreshed);
+    if (!changes(element, updates)) return element;
+    dirty = true;
+    return newElementWith(element, updates);
+  });
+  return dirty ? (next as unknown as readonly E[]) : elements;
+}
+

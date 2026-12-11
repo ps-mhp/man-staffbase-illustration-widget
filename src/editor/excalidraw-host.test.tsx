@@ -18,7 +18,7 @@ import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.tes
 import { IllustrationConfig, LineContent, TextContent } from "../model/types";
 import { setCanvasSize } from "./editor-ops";
 import { CANVAS_ID, SceneElement, sceneFromModel } from "./scene-from-model";
-import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
+import { ExcalidrawCanvas, applySceneColor, refreshTexts } from "./excalidraw-host";
 import { iconFileOf } from "./scene-icon";
 
 /**
@@ -42,6 +42,9 @@ const mockApi = {
   getSceneElementsIncludingDeleted: jest.fn((): SceneElement[] => []),
   getAppState: jest.fn(() => ({ selectedElementIds: {} as Record<string, true> })),
 };
+
+/** `restoreElements`; sonst unverändert, Tests zu `refreshTexts` rechnen das Umbrechen nach. */
+const mockRestore = jest.fn((elements: unknown[], _local?: unknown, _options?: unknown) => elements);
 
 const mockLoad = () =>
   (mockState.props.onChange as (...args: unknown[]) => void)(
@@ -71,7 +74,7 @@ jest.mock("@excalidraw/excalidraw", () => {
       mockState.lang = () => setReady(true);
       return ready ? mockReact.createElement(MockApp, props) : null;
     },
-    restoreElements: (elements: unknown[]) => elements,
+    restoreElements: (elements: unknown[], local: unknown, options: unknown) => mockRestore(elements, local, options),
     newElementWith: (element: { version?: number }, updates: object) => ({
       ...element,
       ...updates,
@@ -498,5 +501,65 @@ describe("applySceneColor", () => {
     expect(mockApi.updateScene.mock.calls[0][0]).toMatchObject({ appState: { currentItemStrokeColor: "#4B96D2" } });
     applySceneColor(mockApi as never, "background", "#FFCD00");
     expect(mockApi.updateScene.mock.calls[1][0]).not.toHaveProperty("appState");
+  });
+});
+
+describe("refreshTexts", () => {
+  type Element = SceneElement & { version: number };
+  const scene = (): Element[] =>
+    sceneFromModel(sampleConfig(), "desktop").elements.map((element) => ({ ...element, version: 2 }) as Element);
+  const byId = (elements: readonly SceneElement[], id: string): SceneElement => {
+    const found = elements.find((element) => element.id === id);
+    if (found === undefined) throw new Error(`kein Element ${id}`);
+    return found;
+  };
+  /** Wie Excalidraws `refreshTextDimensions`: Texte umgebrochen, 60 × 40, an neuer Stelle. */
+  const wrapping = (elements: unknown[]): unknown[] =>
+    (elements as SceneElement[]).map((element) =>
+      element.type === "text" ? { ...element, text: `${String(element.text)}\numgebrochen`, width: 60, height: 40, x: 1, y: 2 } : element,
+    );
+
+  beforeEach(() => mockRestore.mockImplementation((elements: unknown[]) => elements));
+
+  it("bricht Texte wie Excalidraw beim Laden um, aus dem ganzen Text und mit ihren Formen", () => {
+    mockRestore.mockImplementation(wrapping);
+    const elements = scene().map((element) => (element.id === "title" ? { ...element, text: "alt\numbruch" } : element));
+    refreshTexts(elements, ["title", "box__label"]);
+    const [input, local, options] = mockRestore.mock.calls[0]!;
+    expect(local).toBeNull();
+    expect(options).toEqual({ refreshDimensions: true, repairBindings: true });
+    const ids = (input as SceneElement[]).map((element) => element.id);
+    expect(ids).toEqual(expect.arrayContaining(["box", "box__label", "title"]));
+    expect(ids).toHaveLength(3);
+    // Umgebrochen wird der ganze Text (`originalText`), nicht der alte Umbruch.
+    expect(byId(input as SceneElement[], "title")).toMatchObject({ text: byId(elements, "title").originalText });
+  });
+
+  it("übernimmt Umbruch und Maße; freier Text an Excalidraws Stelle, Beschriftungen mit ihrer Mitte", () => {
+    mockRestore.mockImplementation(wrapping);
+    const elements = scene();
+    const label = byId(elements, "box__label") as SceneElement & Record<"x" | "y" | "width" | "height", number>;
+    const next = refreshTexts(elements, ["title", "box__label"]);
+    expect(byId(next, "title")).toMatchObject({ text: `${String(byId(elements, "title").originalText)}\numgebrochen`, width: 60, height: 40, x: 1, y: 2 });
+    expect(byId(next, "box__label")).toMatchObject({
+      width: 60,
+      height: 40,
+      x: label.x + (label.width - 60) / 2,
+      y: label.y + (label.height - 40) / 2,
+    });
+    // Neue Version, damit Excalidraw den Schritt übernimmt; alles andere bleibt dasselbe Objekt.
+    expect(byId(next, "title")).toMatchObject({ version: 3 });
+    expect(byId(next, "box")).toBe(byId(elements, "box"));
+    expect(byId(next, "photo")).toBe(byId(elements, "photo"));
+  });
+
+  it("gibt ohne passende Texte dieselbe Szene zurück", () => {
+    const elements = scene();
+    expect(refreshTexts(elements, [])).toBe(elements);
+    expect(refreshTexts(elements, ["box", "fehlt"])).toBe(elements);
+    expect(mockRestore).not.toHaveBeenCalled();
+    // Ändert das Umbrechen nichts, bleibt es bei denselben Objekten.
+    expect(refreshTexts(elements, ["box__label"])).toEqual(elements);
+    expect(byId(refreshTexts(elements, ["box__label"]), "box__label")).toBe(byId(elements, "box__label"));
   });
 });

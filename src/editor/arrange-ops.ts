@@ -364,6 +364,29 @@ export function arrangeAvailability(
   };
 }
 
+const resized = (before: ArrangeElement | undefined, after: ArrangeElement | undefined): boolean =>
+  before !== undefined && after !== undefined && (before.width !== after.width || before.height !== after.height);
+
+/**
+ * Texte, die nach `after` neu umbrechen müssen: freier Text mit neuer
+ * Breite oder Höhe und Beschriftungen von Formen mit neuer Größe. Excalidraw
+ * bräche sie erst beim nächsten Laden um; die Leiste lässt sie vom Host
+ * gleich neu umbrechen (`refreshTexts`).
+ */
+export function resizedTexts(before: readonly ArrangeElement[], after: readonly ArrangeElement[]): string[] {
+  if (before === after) return [];
+  const old = new Map(before.map((element) => [element.id, element]));
+  const now = new Map(after.map((element) => [element.id, element]));
+  return after
+    .filter((element) => element.type === "text" && !element.isDeleted)
+    .filter((element) =>
+      element.containerId == null
+        ? resized(old.get(element.id), element)
+        : resized(old.get(element.containerId), now.get(element.containerId)),
+    )
+    .map((element) => element.id);
+}
+
 /** Bindungen der Linien und Pfeile im Layout, wie das Modell sie speichert. */
 export function lineBindings(config: IllustrationConfig, breakpoint: Breakpoint): ConnectorBindings {
   const bindings = new Map<string, { start?: string; end?: string }>();
