@@ -27,6 +27,7 @@ import { configurationSchema, ILLUSTRATION_ATTRIBUTE, uiSchema } from "./configu
 import { IllustrationWidget, IllustrationWidgetProps } from "./illustration-widget";
 import { ILLUSTRATION_WIDGET_TAG } from "./model/config";
 import { illustrationTranslationProvider } from "./translation-provider";
+import { startIllustrationDialog } from "./illustration-dialog";
 import icon from "../resources/illustration-widget.svg";
 import pkg from "../package.json";
 
@@ -79,6 +80,7 @@ if (typeof window.defineBlock === "function") {
     name: ILLUSTRATION_WIDGET_TAG,
     version: pkg.version,
     register: () => {
+      startIllustrationDialog();
       getTranslationRegistry().register(illustrationTranslationProvider);
       window.defineBlock(externalBlockDefinition);
     },
