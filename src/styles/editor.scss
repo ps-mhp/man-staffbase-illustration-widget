@@ -24,3 +24,79 @@
     display: none !important;
   }
 }
+
+.illustration-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.illustration-editor__start {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.illustration-editor__start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.illustration-editor__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  padding: 8px;
+}
+
+.illustration-editor__toolbar,
+.illustration-editor__colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.illustration-editor__stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.illustration-editor__error {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.illustration-editor__note-text {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.illustration-editor__missing {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.illustration-editor__preview {
+  width: 100%;
+  margin: 0 auto;
+}
+
+.illustration-editor__preview--mobile {
+  max-width: 390px;
+}
