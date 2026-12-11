@@ -25,7 +25,7 @@ import {
   ElementContent,
   IconContent,
   IllustrationConfig,
-  ImageContent,
+  Layout,
   LayoutItem,
   LineContent,
   Paragraph,
@@ -330,88 +330,94 @@ function withArrows(element: SceneElement, arrows: string[]): SceneElement {
   return { ...element, boundElements: arrows.map((id) => ({ id, type: "arrow" })) };
 }
 
-export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoint): Scene {
-  const layout = config.layouts[breakpoint];
-  if (layout === undefined) return { elements: [], images: [] };
-  const urls = new Set<string>();
-  const iconFiles = new Map<string, IconFile>();
+/** Zeichenfläche und Hintergrundbild: gesperrt und ganz unten. */
+function canvasElements(layout: Layout): SceneElement[] {
   const full: Box = { x: 0, y: 0, w: layout.width, h: layout.height };
-  const elements: SceneElement[] = [
-    {
-      ...common(CANVAS_ID, "rectangle", full),
-      strokeColor: CANVAS_STROKE,
-      backgroundColor: layout.background?.color ?? "transparent",
-      locked: true,
-    },
-  ];
-  const backgroundImage = layout.background?.image;
-  if (backgroundImage !== undefined && backgroundImage !== "") {
-    elements.push({ ...imageElement(BG_IMAGE_ID, full, 0, backgroundImage), locked: true });
-    urls.add(backgroundImage);
-  }
+  const canvas: SceneElement = {
+    ...common(CANVAS_ID, "rectangle", full),
+    strokeColor: CANVAS_STROKE,
+    backgroundColor: layout.background?.color ?? "transparent",
+    locked: true,
+  };
+  const image = layout.background?.image;
+  return image === undefined || image === "" ? [canvas] : [canvas, { ...imageElement(BG_IMAGE_ID, full, 0, image), locked: true }];
+}
 
-  const targets = bindTargets(config, layout.items);
+/** Je Form die Verbinder, die an ihr andocken (für `boundElements`). */
+function arrowsByTarget(config: IllustrationConfig, items: readonly LayoutItem[]): Map<string, string[]> {
   const arrowsTo = new Map<string, string[]>();
-  for (const item of layout.items) {
+  for (const item of items) {
     const content = config.elements[item.id];
     if (content?.type !== "line" && content?.type !== "arrow") continue;
     for (const target of [content.startBinding, content.endBinding]) {
       if (target !== undefined) arrowsTo.set(target, [...(arrowsTo.get(target) ?? []), item.id]);
     }
   }
+  return arrowsTo;
+}
 
+/** Freier Text; Excalidraw zeigt ihn nur so hoch wie seinen Inhalt, Kopien behalten über `frameHeight` den Rahmen. */
+function freeTextElement(item: LayoutItem, text: TextContent, styles: TextStyles): SceneElement {
+  return {
+    ...textElement(item.id, boxOf(item), toRadians(item.rotation), text.paragraphs, styles, item.fontScale ?? 1, membershipOf(item)),
+    textAlign: text.align,
+    verticalAlign: text.vAlign,
+    customData: { paragraphs: text.paragraphs, frameHeight: item.h },
+  };
+}
+
+/** Die Szene-Elemente eines LayoutItems (eine Form samt Beschriftung sind zwei). */
+function itemElements(
+  item: LayoutItem,
+  content: ElementContent,
+  styles: TextStyles,
+  targets: ReadonlyMap<string, BindTarget>,
+  arrows: string[],
+): SceneElement[] {
+  switch (content.type) {
+    case "text":
+      return [withArrows(freeTextElement(item, content, styles), arrows)];
+    case "rect":
+    case "ellipse":
+    case "diamond":
+      return shapeElements(item, content, styles, arrows);
+    case "line":
+    case "arrow":
+      return [lineElement(item, content, targets)];
+    case "image":
+      return [withArrows(imageElement(item.id, boxOf(item), toRadians(item.rotation), content.src, membershipOf(item)), arrows)];
+    case "icon":
+      return [withArrows(iconElement(item, content, iconFileOf(content, content.color)), arrows)];
+    default:
+      // Unbekannte Art aus einer beschädigten Konfiguration: übergehen wie bisher.
+      return [];
+  }
+}
+
+/** Die Dateien der Szene: Medien-URLs (Hintergrund zuerst), dann je Zeichnung und Farbe eine Icon-Datei. */
+function sceneImages(config: IllustrationConfig, layout: Layout): SceneImage[] {
+  const urls = new Set<string>();
+  const iconFiles = new Map<string, IconFile>();
+  const background = layout.background?.image;
+  if (background !== undefined && background !== "") urls.add(background);
   for (const item of layout.items) {
     const content = config.elements[item.id];
-    if (content === undefined) continue;
-    const arrows = arrowsTo.get(item.id) ?? [];
-    const angle = toRadians(item.rotation);
-    switch (content.type) {
-      case "text": {
-        const text: TextContent = content;
-        elements.push(
-          withArrows(
-            {
-              ...textElement(
-                item.id,
-                boxOf(item),
-                angle,
-                text.paragraphs,
-                config.textStyles,
-                item.fontScale ?? 1,
-                membershipOf(item),
-              ),
-              textAlign: text.align,
-              verticalAlign: text.vAlign,
-              // Excalidraw zeigt den Text nur so hoch wie seinen Inhalt; Kopien behalten so den Rahmen.
-              customData: { paragraphs: text.paragraphs, frameHeight: item.h },
-            },
-            arrows,
-          ),
-        );
-        break;
-      }
-      case "rect":
-      case "ellipse":
-      case "diamond":
-        elements.push(...shapeElements(item, content, config.textStyles, arrows));
-        break;
-      case "line":
-      case "arrow":
-        elements.push(lineElement(item, content, targets));
-        break;
-      case "image": {
-        const image: ImageContent = content;
-        if (image.src !== "") urls.add(image.src);
-        elements.push(withArrows(imageElement(item.id, boxOf(item), angle, image.src, membershipOf(item)), arrows));
-        break;
-      }
-      case "icon": {
-        const file = iconFileOf(content, content.color);
-        iconFiles.set(file.fileId, file);
-        elements.push(withArrows(iconElement(item, content, file), arrows));
-        break;
-      }
-    }
+    if (content?.type === "image" && content.src !== "") urls.add(content.src);
+    if (content?.type !== "icon") continue;
+    const file = iconFileOf(content, content.color);
+    iconFiles.set(file.fileId, file);
   }
-  return { elements, images: [...[...urls].map((url) => ({ fileId: url, url })), ...iconFiles.values()] };
+  return [...[...urls].map((url) => ({ fileId: url, url })), ...iconFiles.values()];
+}
+
+export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoint): Scene {
+  const layout = config.layouts[breakpoint];
+  if (layout === undefined) return { elements: [], images: [] };
+  const targets = bindTargets(config, layout.items);
+  const arrowsTo = arrowsByTarget(config, layout.items);
+  const items = layout.items.flatMap((item) => {
+    const content = config.elements[item.id];
+    return content === undefined ? [] : itemElements(item, content, config.textStyles, targets, arrowsTo.get(item.id) ?? []);
+  });
+  return { elements: [...canvasElements(layout), ...items], images: sceneImages(config, layout) };
 }

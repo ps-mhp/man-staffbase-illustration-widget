@@ -263,6 +263,14 @@ describe("sceneFromModel", () => {
     expect(filesFor([file])).toEqual([{ id: file.fileId, mimeType: "image/svg+xml", dataURL: file.url, created: 0 }]);
   });
 
+  it("übergeht Elemente unbekannter Art aus beschädigten Konfigurationen", () => {
+    const broken = { ...config, elements: { ...config.elements, box: { type: "kreis" } as never } };
+    const ids = sceneFromModel(broken, "desktop").elements.map((element) => element?.id);
+    expect(ids).not.toContain("box");
+    expect(ids).not.toContain(undefined);
+    expect(ids).toContain("title");
+  });
+
   it("liefert ohne Layout eine leere Szene", () => {
     expect(sceneFromModel(config, "mobile")).toEqual({ elements: [], images: [] });
   });
