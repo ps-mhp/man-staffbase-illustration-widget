@@ -12,12 +12,13 @@
  */
 
 /**
- * Stil der Auswahl: CI-Farben, Strichstärke, Strichart, Ecken, Pfeilspitzen
- * und Text (Format, Fett, Ausrichtung). Die Leiste zeigt nur, was zur
- * Auswahl passt; ohne Auswahl, was zum aktiven Zeichenwerkzeug passt, und
- * stellt dann Excalidraws Vorgaben für das nächste Element ein
- * (`currentItem*`). Welche Eigenschaft über die Fläche und welche über das
- * Modell geht, steht in `style-ops.ts`.
+ * Stil der Auswahl: CI-Farben, Strichstärke, Strichart, Ecken, Pfeilspitzen,
+ * Verlauf von Pfeilen (gerade/rechtwinklig) und Text (Format, Fett,
+ * Ausrichtung). Die Leiste zeigt nur, was zur Auswahl passt; ohne Auswahl,
+ * was zum aktiven Zeichenwerkzeug passt, und stellt dann Excalidraws
+ * Vorgaben für das nächste Element ein (`currentItem*`). Welche Eigenschaft
+ * über die Fläche und welche über das Modell geht, steht in `style-ops.ts`;
+ * den Verlauf ändert `connect-ops.ts`.
  */
 
 import React, { ReactElement, useEffect, useMemo, useRef, useState } from "react";
@@ -41,6 +42,7 @@ import {
 
 import { HAlign, IllustrationConfig, VAlign } from "../model/types";
 import { ColorBar, usedColors } from "./color-tools";
+import { ConnectElement, Routing, routingValue, setRouting } from "./connect-ops";
 import { ColorTarget } from "./editor-ops";
 import { applySceneColor } from "./excalidraw-host";
 import {
@@ -113,6 +115,31 @@ const STROKE_WIDTH_SHOWN: SceneStyle<number> = {
   read: (element) => nearestStrokeWidth(STROKE_WIDTH.read(element)),
   fromDefaults: (defaults) => (defaults.strokeWidth === undefined ? undefined : nearestStrokeWidth(defaults.strokeWidth)),
 };
+
+/** Verlauf als Icon: gerade Strecke oder rechtwinklig. */
+function routingIcon(elbow: boolean): IconComponent {
+  return function RoutingIcon({ className }) {
+    return (
+      <svg
+        viewBox="0 0 18 18"
+        className={className}
+        aria-hidden
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={elbow ? "M3 14H9V4H15" : "M3 15L15 3"} />
+      </svg>
+    );
+  };
+}
+
+const ROUTING_CHOICES: readonly Choice<Routing>[] = [
+  { value: "straight", label: "Gerade", icon: routingIcon(false) },
+  { value: "elbow", label: "Rechtwinklig", icon: routingIcon(true) },
+];
 
 const DASHED_CHOICES: readonly Choice<boolean>[] = [
   { value: false, label: "Durchgezogen", icon: strokeIcon(2) },
@@ -194,25 +221,38 @@ function Toggle({ label, title, icon, value, disabled, onChange }: ToggleProps):
   );
 }
 
-const NO_DEFAULTS = defaultsOf({});
+/** Die Vorgaben der Stil-Gruppe, dazu die Art neuer Pfeile (`currentItemArrowType`). */
+interface ToolbarDefaults extends StyleDefaults {
+  arrowType: string | undefined;
+}
+
+const toolbarDefaultsOf = (appState: Partial<AppState>): ToolbarDefaults => ({
+  ...defaultsOf(appState),
+  arrowType: appState.currentItemArrowType,
+});
+
+const sameToolbarDefaults = (a: ToolbarDefaults, b: ToolbarDefaults): boolean =>
+  sameDefaults(a, b) && a.arrowType === b.arrowType;
+
+const NO_DEFAULTS = toolbarDefaultsOf({});
 
 interface HeldDefaults {
   api: ExcalidrawImperativeAPI | null;
-  defaults: StyleDefaults;
+  defaults: ToolbarDefaults;
 }
 
 /**
  * Vorgaben für neue Elemente und ob ein Text bearbeitet wird. `useCanvasState`
  * rendert dafür nicht neu, deshalb ein eigenes Abo auf `api.onChange`.
  */
-function useStyleDefaults(api: ExcalidrawImperativeAPI | null): StyleDefaults {
+function useStyleDefaults(api: ExcalidrawImperativeAPI | null): ToolbarDefaults {
   const [held, setHeld] = useState<HeldDefaults>({ api: null, defaults: NO_DEFAULTS });
   useEffect(() => {
     if (api === null) return undefined;
     const read = (_elements: readonly ExcalidrawElement[], appState: AppState): void =>
       setHeld((current) => {
-        const next = defaultsOf(appState);
-        return current.api === api && sameDefaults(current.defaults, next) ? current : { api, defaults: next };
+        const next = toolbarDefaultsOf(appState);
+        return current.api === api && sameToolbarDefaults(current.defaults, next) ? current : { api, defaults: next };
       });
     read([], api.getAppState());
     return api.onChange(read);
@@ -266,6 +306,24 @@ function useRectangleRoundness(api: ExcalidrawImperativeAPI | null, tool: string
   }, [api, tool, roundness]);
 }
 
+/**
+ * Verlauf der gewählten Pfeile als ein Undo-Schritt, dazu die Vorgabe für
+ * neue Pfeile; ohne passende Auswahl nur die Vorgabe.
+ */
+function applyRouting(api: ExcalidrawImperativeAPI, routing: Routing): void {
+  const elements = api.getSceneElementsIncludingDeleted() as unknown as readonly ConnectElement[];
+  const appState: Partial<AppState> = { currentItemArrowType: routing === "elbow" ? "elbow" : "sharp" };
+  const next = setRouting(elements, api.getAppState().selectedElementIds, routing);
+  if (next === elements) {
+    setDefaults(api, appState);
+    return;
+  }
+  api.updateScene({
+    elements: next as unknown as ExcalidrawElement[],
+    appState: appState as AppState,
+    captureUpdate: "IMMEDIATELY",
+  });
+}
 
 /**
  * Setzt `value` an allen passenden gewählten Elementen als einen Undo-Schritt
@@ -298,7 +356,7 @@ interface Context {
   targets: readonly StyleElement[];
   /** Ohne Auswahl: was das aktive Werkzeug zeichnet. */
   tool: StyleShape | undefined;
-  defaults: StyleDefaults;
+  defaults: ToolbarDefaults;
 }
 
 interface SceneControl<T> {
@@ -314,6 +372,23 @@ function sceneControl<T>(style: SceneStyle<T>, { api, targets, tool, defaults }:
     value: selection ? sceneValue(style, targets) : style.fromDefaults(defaults),
     set: (value) => {
       if (api !== null) applySceneStyle(api, style, value);
+    },
+  };
+}
+
+/** Verlauf: bei gewählten Pfeilen deren Wert, ohne Auswahl mit dem Pfeil-Werkzeug die Vorgabe. */
+function routingControl({ api, targets, tool, defaults }: Context): SceneControl<Routing> {
+  const selection = targets.length > 0;
+  const value = selection
+    ? routingValue(targets as unknown as readonly ConnectElement[])
+    : defaults.arrowType === "elbow"
+      ? "elbow"
+      : "straight";
+  return {
+    shown: selection ? value !== undefined : tool?.type === "arrow",
+    value,
+    set: (routing) => {
+      if (api !== null) applyRouting(api, routing);
     },
   };
 }
@@ -351,6 +426,7 @@ function SceneStyles({ context }: { context: Context }): ReactElement {
   const rounded = sceneControl(ROUNDED, context);
   const start = sceneControl(START_ARROW, context);
   const end = sceneControl(END_ARROW, context);
+  const routing = routingControl(context);
   return (
     <>
       {width.shown && (
@@ -381,6 +457,9 @@ function SceneStyles({ context }: { context: Context }): ReactElement {
           disabled={off}
           onChange={end.set}
         />
+      )}
+      {routing.shown && (
+        <Choices label="Verbinder" value={routing.value} choices={ROUTING_CHOICES} disabled={off} onChange={routing.set} />
       )}
     </>
   );

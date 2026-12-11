@@ -270,6 +270,53 @@ describe("ToolbarStyle: runde Ecken nur für Rechtecke", () => {
   });
 });
 
+describe("ToolbarStyle: Verbinder", () => {
+  it("zeigt bei Pfeilen „Gerade | Rechtwinklig“ und macht sie rechtwinklig als einen Undo-Schritt", async () => {
+    const { canvas, initial, user } = setup(["arrow", "box"]);
+    expect(pressedIn("Verbinder")).toEqual(["Gerade"]);
+    canvas.updateScene.mockClear();
+    await user.click(button("Rechtwinklig"));
+    expect(canvas.updateScene).toHaveBeenCalledTimes(1);
+    expect(canvas.updateScene).toHaveBeenCalledWith(expect.objectContaining({ captureUpdate: "IMMEDIATELY" }));
+    expect(element(canvas.elements(), "arrow")).toMatchObject({ elbowed: true, version: 2 });
+    expect(element(canvas.elements(), "box").version).toBe(1);
+    expect(canvas.appState()).toMatchObject({ currentItemArrowType: "elbow", selectedElementIds: { arrow: true, box: true } });
+    expect(pressedIn("Verbinder")).toEqual(["Rechtwinklig"]);
+    expect(readBack(initial, canvas.elements()).elements.arrow).toMatchObject({ routing: "elbow" });
+    await user.click(button("Gerade"));
+    expect(element(canvas.elements(), "arrow")).toMatchObject({ elbowed: false });
+    expect(readBack(initial, canvas.elements()).elements.arrow).not.toHaveProperty("routing");
+  });
+
+  it("zeigt den Verlauf nur bei Pfeilen, gemischt ohne gedrückten Knopf", () => {
+    const config = sampleConfig();
+    const scene = [
+      ...sceneOf(config),
+      { ...element(sceneOf(config), "arrow"), id: "arrow2", elbowed: true },
+    ];
+    const canvas = fakeCanvas(scene, { selectedElementIds: { box: true } });
+    renderToolbarGroup(ToolbarStyle, { canvas, config });
+    expect(screen.queryByRole("group", { name: /Verbinder/ })).not.toBeInTheDocument();
+    act(() => canvas.change({ selectedElementIds: { arrow: true, arrow2: true } }));
+    expect(group("Verbinder (gemischt)")).toBeInTheDocument();
+    expect(pressedIn(/Verbinder/)).toEqual([]);
+  });
+
+  it("setzt ohne Auswahl mit dem Pfeil-Werkzeug die Vorgabe für neue Pfeile", async () => {
+    const { canvas, user } = setup([], { activeTool: { type: "arrow", locked: false }, currentItemArrowType: "sharp" });
+    expect(pressedIn("Verbinder")).toEqual(["Gerade"]);
+    canvas.updateScene.mockClear();
+    await user.click(button("Rechtwinklig"));
+    expect(canvas.updateScene).toHaveBeenLastCalledWith({
+      appState: { currentItemArrowType: "elbow" },
+      captureUpdate: "EVENTUALLY",
+    });
+    expect(pressedIn("Verbinder")).toEqual(["Rechtwinklig"]);
+    act(() => canvas.change({ activeTool: { type: "line", locked: false } }));
+    expect(screen.queryByRole("group", { name: /Verbinder/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("ToolbarStyle: Text", () => {
   it("zeigt das Textformat, „gemischt“ bei verschiedenen Formaten, und setzt eines im Modell", async () => {
     const { canvas, update, config, user } = setup(["title"]);
