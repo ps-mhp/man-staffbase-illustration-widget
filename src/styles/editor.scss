@@ -133,9 +133,9 @@
   font-weight: 600;
 }
 
-.illustration-import__warnings {
-  margin: 0;
-  padding-left: 16px;
+// In `Note` (ein <p>) nur Inline-Elemente; je Warnung eine Zeile.
+.illustration-import__warning {
+  display: block;
 }
 
 .illustration-import__select {

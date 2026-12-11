@@ -32,6 +32,20 @@ jest.mock("@shared/media/use-media-drop", () => ({
   },
 }));
 
+/** Lässt `importIdml` mit Optionen (Fläche wählen, Importieren) werfen; das Lesen der Vorschau bleibt echt. */
+const mockImportFailure: { error: Error | null } = { error: null };
+
+jest.mock("../idml/import", () => {
+  const actual = jest.requireActual<typeof import("../idml/import")>("../idml/import");
+  return {
+    ...actual,
+    importIdml: (...args: Parameters<typeof actual.importIdml>) => {
+      if (mockImportFailure.error !== null && args[1] !== undefined) throw mockImportFailure.error;
+      return actual.importIdml(...args);
+    },
+  };
+});
+
 const media = (fileName: string, url: string): PickedMedia => ({ id: fileName, url, fileName, kind: "image" });
 
 /** Zwei mögliche Zeichenflächen auf demselben Druckbogen: `canvas` (1000 × 500) und `inner` (400 × 200). */
@@ -68,6 +82,7 @@ function setup(options: { current?: IllustrationConfig; bytes?: Uint8Array } = {
 
 beforeEach(() => {
   mockDrop.onPick = null;
+  mockImportFailure.error = null;
 });
 
 describe("ImportPanel", () => {
@@ -138,6 +153,29 @@ describe("ImportPanel", () => {
     await user.upload(screen.getByLabelText("IDML-Datei"), new File(["x"], "kaputt.idml"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Die Datei ist kein IDML-Paket (ZIP nicht lesbar).");
     expect(screen.getByRole("button", { name: "Importieren" })).toBeDisabled();
+  });
+
+  it("meldet einen Fehler beim Importieren, statt still nichts zu tun", async () => {
+    const { upload, user, onImport } = setup();
+    await upload();
+    mockImportFailure.error = new Error("kaputt");
+    await user.click(screen.getByRole("button", { name: "Importieren" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Die Datei ließ sich nicht lesen.");
+    expect(onImport).not.toHaveBeenCalled();
+  });
+
+  it("meldet einen Fehler beim Wechsel der Zeichenfläche", async () => {
+    const { upload, user } = setup({ bytes: twoCanvases() });
+    await upload();
+    mockImportFailure.error = new Error("kaputt");
+    await user.selectOptions(screen.getByLabelText("Zeichenfläche"), "inner");
+    expect(screen.getByRole("alert")).toHaveTextContent("Die Datei ließ sich nicht lesen.");
+  });
+
+  it("liest dieselbe Datei beim erneuten Wählen noch einmal", async () => {
+    const { upload } = setup();
+    await upload();
+    expect(screen.getByLabelText("IDML-Datei")).toHaveValue("");
   });
 
   it("bricht ab", async () => {

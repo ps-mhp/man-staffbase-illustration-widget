@@ -116,9 +116,14 @@ export function ImportPanel({
 
   const chooseCanvas = (canvasId: string): void => {
     if (loaded === null) return;
-    const preview = importIdml(loaded.bytes, { canvasId });
-    setLoaded({ ...loaded, preview, canvasId });
-    setSizes((current) => ({ ...sizeTexts(preview), ...current }));
+    setError(null);
+    try {
+      const preview = importIdml(loaded.bytes, { canvasId });
+      setLoaded({ ...loaded, preview, canvasId });
+      setSizes((current) => ({ ...sizeTexts(preview), ...current }));
+    } catch (err) {
+      setError(importErrorMessage(err));
+    }
   };
 
   const runImport = (): void => {
@@ -127,11 +132,18 @@ export function ImportPanel({
       setConfirming(true);
       return;
     }
-    const result = importIdml(loaded.bytes, {
-      canvasId: loaded.canvasId,
-      fontSizes: toFontSizes(sizes),
-      images: Object.fromEntries(Object.entries(images).map(([key, image]) => [key, image.url])),
-    });
+    setError(null);
+    let result: ImportResult;
+    try {
+      result = importIdml(loaded.bytes, {
+        canvasId: loaded.canvasId,
+        fontSizes: toFontSizes(sizes),
+        images: Object.fromEntries(Object.entries(images).map(([key, image]) => [key, image.url])),
+      });
+    } catch (err) {
+      setError(importErrorMessage(err));
+      return;
+    }
     onImport(applyImport(current, result.config));
   };
 
@@ -150,6 +162,8 @@ export function ImportPanel({
             accept=".idml"
             onChange={(event) => {
               const file = event.target.files?.[0];
+              // Leeren, damit dieselbe Datei erneut gewählt werden kann.
+              event.target.value = "";
               if (file !== undefined) void load(file);
             }}
           />
@@ -161,11 +175,11 @@ export function ImportPanel({
         )}
         {preview !== undefined && preview.warnings.length > 0 && (
           <Note tone="warning" data-testid="illustration-import-warnings">
-            <ul className="illustration-import__warnings">
-              {preview.warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
+            {preview.warnings.map((warning) => (
+              <span key={warning} className="illustration-import__warning">
+                {warning}
+              </span>
+            ))}
           </Note>
         )}
       </FormSection>
@@ -276,7 +290,7 @@ export function ImportPanel({
 
       {confirming && (
         <Note tone="warning" data-testid="illustration-import-confirm">
-          <p>Die vorhandene Grafik und alle ihre Layouts werden ersetzt.</p>
+          Die vorhandene Grafik und alle ihre Layouts werden ersetzt.
         </Note>
       )}
 
