@@ -360,6 +360,32 @@ describe("ExcalidrawCanvas", () => {
     expect(mockApi.updateScene).toHaveBeenCalledTimes(1);
   });
 
+  it("führt rechtwinklige Pfeile mit schiefen Strecken neu, ohne Undo-Eintrag, und meldet danach das Modell", () => {
+    const elbow = elbowConfig();
+    const { onChange } = setup(elbow);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    // Etwa nach „Ausrichten“: die Box rückt nach unten, das angedockte Ende folgt allein.
+    const scene = sceneFromModel(elbow, "desktop").elements.map((element): SceneElement => {
+      if (element.id === "box" || element.id === "box__label") return { ...element, y: Number(element.y) + 60, version: 1 };
+      if (element.id === "arrow") return { ...element, points: [[0, 0], [45, 0], [45, -25], [90, 35]], version: 1 };
+      return element;
+    });
+    sceneChange(scene);
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    expect(update.elements.find((element) => element.id === "arrow")).toMatchObject({
+      x: 305,
+      y: 150,
+      points: [[0, 0], [45, 0], [45, 35], [90, 35]],
+    });
+    expect(onChange).not.toHaveBeenCalled();
+    sceneChange(update.elements);
+    expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.arrow).toMatchObject({
+      routing: "elbow",
+      points: [[0, 0], [0.5, 0], [0.5, 1], [1, 1]],
+    });
+  });
+
   it("nimmt ein gelöschtes Bild nach Rückgängig wieder auf, statt es als fremd zu entfernen", () => {
     const config = sampleConfig();
     const { onChange, onForeignImages, rerender } = setup(config);

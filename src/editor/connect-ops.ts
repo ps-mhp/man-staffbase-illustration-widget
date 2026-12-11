@@ -117,7 +117,7 @@ function globalPoints(element: ConnectElement): Point[] {
 }
 
 /** Lage, Punkte und Größe eines Verbinders in Excalidraws Feldern. */
-interface LinearGeometry {
+export interface LinearGeometry {
   x: number;
   y: number;
   angle: number;
@@ -322,6 +322,29 @@ export function setRouting<E extends ConnectElement>(
     return routing === "elbow" ? updated : withoutElbowFields(updated);
   });
   return changed ? next : elements;
+}
+
+/** Wie Excalidraws `validateElbowPoints`: jede Strecke waagerecht oder senkrecht (Toleranz 1 px). */
+export const isValidElbow = (points: readonly (readonly [number, number])[]): boolean =>
+  points.slice(1).every((point, index) => Math.abs(point[0] - points[index]![0]) < 1 || Math.abs(point[1] - points[index]![1]) < 1);
+
+/**
+ * Ein rechtwinkliger Pfeil mit schiefen Strecken – etwa wenn eine
+ * Operation nur seine angedockten Enden verschoben hat – neu geführt
+ * zwischen denselben Enden; angedockte Enden verlassen ihre Form an der
+ * nächsten Seite. `undefined`, wenn es nichts zu reparieren gibt.
+ */
+export function repairedElbow(element: ConnectElement, elements: readonly ConnectElement[]): LinearGeometry | undefined {
+  if (routingOf(element) !== "elbow" || isValidElbow(element.points ?? [])) return undefined;
+  const byId = new Map(elements.map((candidate) => [candidate.id, candidate]));
+  const points = globalPoints(element);
+  const start = points[0]!;
+  const end = points.at(-1)!;
+  const startTarget = targetOf(element.startBinding, byId);
+  const endTarget = targetOf(element.endBinding, byId);
+  const startHeading = startTarget === undefined ? headingToward(start, end) : sideHeading(startTarget, nearestSide(startTarget, start));
+  const endHeading = endTarget === undefined ? headingToward(end, start) : sideHeading(endTarget, nearestSide(endTarget, end));
+  return linearGeometry(elbowRoute(start, end, startHeading, endHeading));
 }
 
 // ——— Verbinden ———

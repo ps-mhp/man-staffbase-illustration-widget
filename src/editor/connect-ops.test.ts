@@ -20,6 +20,7 @@ import {
   connectionPair,
   connectorStyleOf,
   elbowRoute,
+  repairedElbow,
   routingValue,
   setRouting,
 } from "./connect-ops";
@@ -159,6 +160,26 @@ describe("setRouting", () => {
     expect(setRouting(line, { arrow: true }, "elbow", STAMP)).toBe(line);
     const locked = elements.map((element) => (element.id === "arrow" ? { ...element, locked: true } : element));
     expect(setRouting(locked, { arrow: true }, "elbow", STAMP)).toBe(locked);
+  });
+});
+
+describe("repairedElbow", () => {
+  it("lässt gültige rechtwinklige und gerade Pfeile in Ruhe", () => {
+    const elements = sceneOf(elbowBound);
+    expect(repairedElbow(byId(elements, "arrow"), elements)).toBeUndefined();
+    expect(repairedElbow(byId(sceneOf(straightBound), "arrow"), sceneOf(straightBound))).toBeUndefined();
+  });
+
+  it("führt schiefe Strecken neu, die Enden bleiben (etwa nachdem „Ausrichten“ nur ein Ende verschoben hat)", () => {
+    const elements = sceneOf(elbowBound).map((element) =>
+      element.id === "box"
+        ? { ...element, y: 160 }
+        : element.id === "arrow"
+          ? { ...element, points: [[0, 0], [45, 0], [45, -25], [90, 35]] as [number, number][] }
+          : element,
+    );
+    const repaired = repairedElbow(byId(elements, "arrow"), elements)!;
+    expect(repaired).toMatchObject({ x: 305, y: 150, points: [[0, 0], [45, 0], [45, 35], [90, 35]] });
   });
 });
 

@@ -31,6 +31,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawProps } from "@excalidraw/excalidraw/types";
 
 import { Breakpoint, IllustrationConfig } from "../model/types";
+import { ConnectElement, repairedElbow } from "./connect-ops";
 import { ColorTarget, ColorableElement, colorUpdates } from "./editor-ops";
 import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig, stable } from "./model-from-scene";
 import { BG_IMAGE_ID, CANVAS_ID, Scene, filesFor, sceneFromModel } from "./scene-from-model";
@@ -167,8 +168,10 @@ function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown>
 
 /**
  * Entfernt `drop`, löst Text von Linien, stellt Text auf Helvetica, setzt
- * nicht speicherbare Eigenschaften zurück und gibt umgefärbten Icons die
- * Datei `iconFileIds` ihrer Farbe; `null`, wenn nichts zu tun ist.
+ * nicht speicherbare Eigenschaften zurück, gibt umgefärbten Icons die
+ * Datei `iconFileIds` ihrer Farbe und führt rechtwinklige Pfeile mit
+ * schiefen Strecken neu (etwa wenn „Ausrichten“ nur ihre angedockten Enden
+ * verschoben hat); `null`, wenn nichts zu tun ist.
  */
 function repaired(
   elements: readonly ExcalidrawElement[],
@@ -193,6 +196,8 @@ function repaired(
     }
     const iconFileId = iconFileIds.get(element.id);
     if (iconFileId !== undefined) updates.fileId = iconFileId;
+    const elbow = element.isDeleted ? undefined : repairedElbow(element as unknown as ConnectElement, elements as unknown as ConnectElement[]);
+    if (elbow !== undefined) Object.assign(updates, elbow);
     if (Object.keys(updates).length === 0) return element;
     dirty = true;
     return newElementWith(element, updates);
