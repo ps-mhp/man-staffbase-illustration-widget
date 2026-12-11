@@ -36,6 +36,7 @@ import { ILLUSTRATION_WIDGET_TAG } from "../model/config";
 import { createLayoutFrom } from "../model/layout-ops";
 import { Breakpoint, IllustrationConfig } from "../model/types";
 import { Illustration } from "../render/illustration";
+import { ImportPanel } from "../import/import-panel";
 import editorCss from "../styles/editor.scss";
 import { ColorBar, usedColors } from "./color-tools";
 import {
@@ -98,7 +99,8 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
   const { openMedia } = panel;
   const update = useConfigUpdate(value, onChange);
   const [tab, setTab] = useState<Breakpoint>(value.base);
-  const [generation] = useState(0);
+  const [generation, setGeneration] = useState(0);
+  const [importing, setImporting] = useState(false);
   const [picked, setPicked] = useState<Picked>(NOTHING);
   const [foreign, setForeign] = useState(0);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -129,6 +131,35 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
     setPicked((current) => (target === "stroke" ? { ...current, stroke: color } : { ...current, fill: color }));
   };
 
+  const importButton = (variant: "outline" | "ghost") => (
+    <Button variant={variant} size="sm" onClick={() => setImporting(true)}>
+      Aus InDesign importieren (.idml)
+    </Button>
+  );
+
+  if (importing) {
+    return (
+      <div className="illustration-editor" data-testid="illustration-editor">
+        <style>{css}</style>
+        <ImportPanel
+          current={value}
+          client={client}
+          pick={pickImage}
+          onImport={(config) => {
+            update(() => config);
+            apiRef.current = null;
+            setPicked(NOTHING);
+            setTab(config.base);
+            setGeneration((current) => current + 1);
+            setImporting(false);
+          }}
+          onCancel={() => setImporting(false)}
+        />
+        {panel.overlay}
+      </div>
+    );
+  }
+
   if (isEmptyConfig(value)) {
     return (
       <div className="illustration-editor" data-testid="illustration-editor">
@@ -137,6 +168,7 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
           <p>Noch keine Grafik. Womit möchtest du beginnen?</p>
           <div className="illustration-editor__start-actions">
             <Button onClick={() => update(withBlankCanvas)}>Leere Zeichenfläche</Button>
+            {importButton("outline")}
           </div>
         </div>
         {panel.overlay}
@@ -198,7 +230,7 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
         preview={<Illustration config={value} />}
       >
         <div className="illustration-editor__main">
-          <ToolTabs aria-label="Layout" tabs={TABS} value={tab} onChange={switchTab}>
+          <ToolTabs aria-label="Layout" tabs={TABS} value={tab} onChange={switchTab} actions={importButton("ghost")}>
             <div className="illustration-editor__toolbar">
               <ColorBar
                 disabled={!shown || picked.count === 0}

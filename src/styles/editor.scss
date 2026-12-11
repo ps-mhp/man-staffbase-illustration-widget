@@ -100,3 +100,78 @@
 .illustration-editor__preview--mobile {
   max-width: 390px;
 }
+
+.illustration-import {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px;
+  overflow: auto;
+}
+
+.illustration-import__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.illustration-import__error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.illustration-import__warnings {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.illustration-import__select {
+  min-height: 32px;
+}
+
+.illustration-import__table {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 4px 8px;
+    text-align: left;
+    vertical-align: middle;
+  }
+}
+
+.illustration-import__links {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.illustration-import__link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.illustration-import__file {
+  font-weight: 600;
+}
+
+.illustration-import__hint {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.illustration-import__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

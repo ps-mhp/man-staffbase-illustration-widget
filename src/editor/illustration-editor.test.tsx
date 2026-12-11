@@ -57,6 +57,20 @@ jest.mock("@shared/media/use-media-panel", () => ({
   useMediaPanel: () => ({ openMedia: mockOpenMedia, closeMedia: jest.fn(), docked: false, overlay: null }),
 }));
 
+const mockImport: { props: { onImport: (config: IllustrationConfig) => void; onCancel: () => void } | null } = {
+  props: null,
+};
+
+jest.mock("../import/import-panel", () => {
+  const mockReact = jest.requireActual<typeof import("react")>("react");
+  return {
+    ImportPanel: (props: { onImport: (config: IllustrationConfig) => void; onCancel: () => void }) => {
+      mockImport.props = props;
+      return mockReact.createElement("div", { "data-testid": "import-panel" });
+    },
+  };
+});
+
 jest.mock("../render/illustration", () => {
   const mockReact = jest.requireActual<typeof import("react")>("react");
   return { Illustration: () => mockReact.createElement("div", { "data-testid": "illustration-preview" }) };
@@ -100,6 +114,7 @@ beforeEach(() => {
   mockApi.getSceneElements = () => [];
   mockApplySceneColor.mockReset();
   mockOpenMedia.mockReset();
+  mockImport.props = null;
 });
 
 describe("IllustrationEditor", () => {
@@ -162,5 +177,26 @@ describe("IllustrationEditor", () => {
     expect(screen.getByText("Zeichenfläche Desktop")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Mobil" }));
     expect(screen.queryByText("Zeichenfläche Desktop")).toBeNull();
+  });
+
+  it("öffnet den Import von der Startseite und baut danach die Fläche neu auf", async () => {
+    const { latest, user } = setup(emptyConfig());
+    await user.click(screen.getByRole("button", { name: "Aus InDesign importieren (.idml)" }));
+    expect(screen.getByTestId("import-panel")).toBeInTheDocument();
+    act(() => mockImport.props!.onImport(sampleConfig()));
+    expect(latest()).toEqual(sampleConfig());
+    expect(screen.queryByTestId("import-panel")).toBeNull();
+    expect(screen.getByTestId("canvas")).toHaveAttribute("data-breakpoint", "desktop");
+  });
+
+  it("baut die Fläche nach einem Import neu auf und bricht ohne Änderung ab", async () => {
+    const { onChange, user } = setup(sampleConfig());
+    const mounts = mockCanvas.mounts;
+    await user.click(screen.getByRole("button", { name: "Aus InDesign importieren (.idml)" }));
+    act(() => mockImport.props!.onCancel());
+    expect(onChange).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Aus InDesign importieren (.idml)" }));
+    act(() => mockImport.props!.onImport({ ...sampleConfig(), altText: "importiert" }));
+    expect(mockCanvas.mounts).toBe(mounts + 2);
   });
 });
