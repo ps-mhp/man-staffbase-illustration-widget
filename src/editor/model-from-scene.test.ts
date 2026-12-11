@@ -12,11 +12,12 @@
  */
 
 import { emptyConfig } from "../model/config";
-import { sampleConfig } from "../model/config.testing";
+import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.testing";
 import { createLayoutFrom } from "../model/layout-ops";
 import { Breakpoint, IllustrationConfig, LineContent, ShapeContent, TextContent } from "../model/types";
 import { sceneFromModel, toRadians } from "./scene-from-model";
 import { SceneInput, degreesOf, foreignImageIds, modelFromScene, sameConfig } from "./model-from-scene";
+import { iconCustomData } from "./scene-icon";
 
 const sceneOf = (config: IllustrationConfig, breakpoint: Breakpoint = "desktop"): SceneInput[] =>
   sceneFromModel(config, breakpoint).elements as unknown as SceneInput[];
@@ -75,6 +76,34 @@ describe("modelFromScene", () => {
     expect(item("photo")).not.toHaveProperty("locked");
     // Rundweg Modell → Szene → Modell: stabil.
     expect(sameConfig(modelFromScene(next, "desktop", sceneOf(next)), next)).toBe(true);
+  });
+
+  it("liest Icons verlustfrei zurück", () => {
+    const withIcon = iconSampleConfig();
+    const once = modelFromScene(withIcon, "desktop", sceneOf(withIcon));
+    expect(once.elements.star).toEqual(SAMPLE_ICON);
+    expect(once.layouts.desktop!.items.at(-1)).toEqual({ id: "star", x: 600, y: 200, w: 48, h: 48, rotation: 30 });
+  });
+
+  it("nimmt die Linienfarbe eines Icons als dessen Farbe", () => {
+    const withIcon = iconSampleConfig();
+    const next = modelFromScene(withIcon, "desktop", changed(sceneOf(withIcon), "star", { strokeColor: "#E40045" }));
+    expect(next.elements.star).toEqual({ ...SAMPLE_ICON, color: "#E40045" });
+  });
+
+  it("übernimmt Kopien eines Icons (Duplizieren, Einfügen) als eigenes Icon", () => {
+    const withIcon = iconSampleConfig();
+    const copy = raw({ id: "copy", type: "image", fileId: "icon-irgendwas", strokeColor: "#FFCD00", customData: iconCustomData(SAMPLE_ICON) });
+    const next = modelFromScene(withIcon, "desktop", [...sceneOf(withIcon), copy]);
+    expect(next.elements.copy).toEqual({ ...SAMPLE_ICON, color: "#FFCD00" });
+    expect(next.layouts.desktop!.items.map((item) => item.id)).toContain("copy");
+  });
+
+  it("hält Icons nicht für fremde Bilder", () => {
+    const withIcon = iconSampleConfig();
+    const copy = raw({ id: "copy", type: "image", fileId: "icon-irgendwas", customData: iconCustomData(SAMPLE_ICON) });
+    const foreign = raw({ id: "fremd", type: "image", fileId: "icon-irgendwas", customData: { illustrationIcon: { icon: "x" } } });
+    expect(foreignImageIds(withIcon, [...sceneOf(withIcon), copy, foreign])).toEqual(["fremd"]);
   });
 
   it("übernimmt geänderten Text zeilenweise", () => {

@@ -33,6 +33,7 @@ import {
   VAlign,
 } from "../model/types";
 import { ADAPTIVE_RADIUS, DEFAULT_RADIUS, Point, isReservedId, rotatePoint } from "./scene-from-model";
+import { readIconDrawing } from "./scene-icon";
 import { ensureTextStyle, fontScaleOf, paragraphsFromScene, readBaseline, styleOf } from "./scene-text";
 
 /** Die Felder eines Excalidraw-Elements, die der Adapter liest. */
@@ -105,7 +106,8 @@ const isOwnElement = (element: SceneInput): boolean =>
   element.isDeleted !== true && !isReservedId(element.id) && !(element.type === "text" && element.containerId);
 
 /**
- * Bilder ohne Modell-Eintrag und ohne bekannte Medien-URL – etwa aus der Zwischenablage.
+ * Bilder ohne Modell-Eintrag und ohne bekannte Medien-URL – etwa aus der
+ * Zwischenablage. Icons (Kennung in `customData`) sind nie fremd.
  * @param knownSrcs in dieser Sitzung gesehene Medien-URLs (zusätzlich zu denen aus `config`); der Host sammelt alle.
  */
 export function foreignImageIds(
@@ -117,6 +119,7 @@ export function foreignImageIds(
   return elements
     .filter((element) => element.type === "image" && isOwnElement(element))
     .filter((element) => config.elements[element.id]?.type !== "image")
+    .filter((element) => readIconDrawing(element.customData) === undefined)
     .filter((element) => element.fileId == null || !sources.has(element.fileId))
     .map((element) => element.id);
 }
@@ -322,6 +325,13 @@ function imageFrom(
   return sources.has(src) ? { content: { type: "image", src, alt: "" }, item } : undefined;
 }
 
+/** Ein Icon: Kennung aus `customData`, Farbe aus der Linienfarbe; auch für Kopien ohne Modell-Eintrag. */
+function iconFrom(element: SceneInput): Converted | undefined {
+  const drawing = readIconDrawing(element.customData);
+  if (drawing === undefined) return undefined;
+  return { content: { type: "icon", ...drawing, color: element.strokeColor }, item: itemOf(element) };
+}
+
 /**
  * @param knownSrcs in dieser Sitzung gesehene Medien-URLs (zusätzlich zu denen aus `config`); der Host sammelt alle,
  *   damit etwa Rückgängig nach dem Löschen der letzten Kopie eines Bildes dieses wieder aufnimmt.
@@ -353,7 +363,7 @@ export function modelFromScene(
     if (element.type === "text") converted = textFrom(element, previous, previousItems.get(element.id), styles);
     else if (SHAPE_TYPES[element.type] !== undefined) converted = shapeFrom(element, previous, labels.get(element.id), styles);
     else if (element.type === "line" || element.type === "arrow") converted = lineFrom(element, previous, targets, inScene);
-    else if (element.type === "image") converted = imageFrom(element, previous, config, sources);
+    else if (element.type === "image") converted = iconFrom(element) ?? imageFrom(element, previous, config, sources);
     if (converted === undefined) continue;
     contents[element.id] = converted.content;
     items.push(converted.item);

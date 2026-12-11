@@ -14,11 +14,12 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
-import { sampleConfig } from "../model/config.testing";
+import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.testing";
 import { IllustrationConfig, TextContent } from "../model/types";
 import { setCanvasSize } from "./editor-ops";
 import { CANVAS_ID, SceneElement, sceneFromModel } from "./scene-from-model";
 import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
+import { iconFileOf } from "./scene-icon";
 
 /**
  * Bildet die Startreihenfolge von Excalidraw 0.18.1 nach: Die App erscheint
@@ -340,6 +341,33 @@ describe("ExcalidrawCanvas", () => {
     expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.neu).toEqual({ type: "image", src: url, alt: "" });
   });
 
+  it("übergibt Icons als SVG-Dateien", () => {
+    setup(iconSampleConfig());
+    const files = (mockState.props.initialData as { files: Record<string, { mimeType: string; dataURL: string }> }).files;
+    const file = iconFileOf(SAMPLE_ICON, SAMPLE_ICON.color);
+    expect(files[file.fileId]).toMatchObject({ mimeType: "image/svg+xml", dataURL: file.url });
+  });
+
+  it("gibt einem umgefärbten Icon die Datei seiner Farbe und meldet danach die Farbe", () => {
+    const config = iconSampleConfig();
+    const { onChange, onForeignImages } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    // Etwa „Stil einfügen“ aus dem Kontextmenü: nur die Linienfarbe ändert sich.
+    const recolored = edited(config, "star", { strokeColor: "#E40045" });
+    sceneChange(recolored);
+    const red = iconFileOf(SAMPLE_ICON, "#E40045");
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    expect(update.elements.find((element) => element.id === "star")).toMatchObject({ fileId: red.fileId, isDeleted: false });
+    expect(mockApi.addFiles).toHaveBeenLastCalledWith([expect.objectContaining({ id: red.fileId, mimeType: "image/svg+xml" })]);
+    // Erst die Szene, dann die Datei: `addFiles` lädt nur Dateien, auf die schon ein Element zeigt.
+    expect(mockApi.updateScene.mock.invocationCallOrder[0]).toBeLessThan(mockApi.addFiles.mock.invocationCallOrder.at(-1)!);
+    expect(onForeignImages).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    sceneChange(update.elements);
+    expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.star).toEqual({ ...SAMPLE_ICON, color: "#E40045" });
+  });
+
   it("löst an Pfeile gebundenen Text zu freiem Text", () => {
     const config = sampleConfig();
     const { onChange } = setup(config);
@@ -365,5 +393,30 @@ describe("applySceneColor", () => {
     expect(update.captureUpdate).toBe("IMMEDIATELY");
     const colored = update.elements.filter((element) => element.strokeColor === "#4B96D2").map((element) => element.id);
     expect(colored).toEqual(["box", "box__label"]);
+  });
+
+  it("färbt Icons über die Linienfarbe samt passender Datei in einem Schritt", () => {
+    mockApi.getSceneElementsIncludingDeleted.mockReturnValue(sceneFromModel(iconSampleConfig(), "desktop").elements);
+    mockApi.getAppState.mockReturnValue({ selectedElementIds: { star: true } });
+    applySceneColor(mockApi as never, "stroke", "#E40045");
+    const red = iconFileOf(SAMPLE_ICON, "#E40045");
+    const update = mockApi.updateScene.mock.calls[0][0] as {
+      elements: SceneElement[];
+      captureUpdate: string;
+      appState: Record<string, unknown>;
+    };
+    expect(update.captureUpdate).toBe("IMMEDIATELY");
+    expect(update.elements.find((element) => element.id === "star")).toMatchObject({ strokeColor: "#E40045", fileId: red.fileId });
+    expect(mockApi.addFiles).toHaveBeenCalledWith([expect.objectContaining({ id: red.fileId })]);
+    expect(mockApi.updateScene.mock.invocationCallOrder[0]).toBeLessThan(mockApi.addFiles.mock.invocationCallOrder[0]!);
+  });
+
+  it("merkt sich die Linienfarbe für neue Elemente und Icons, die Füllung nicht", () => {
+    mockApi.getSceneElementsIncludingDeleted.mockReturnValue(sceneFromModel(sampleConfig(), "desktop").elements);
+    mockApi.getAppState.mockReturnValue({ selectedElementIds: { box: true } });
+    applySceneColor(mockApi as never, "stroke", "#4B96D2");
+    expect(mockApi.updateScene.mock.calls[0][0]).toMatchObject({ appState: { currentItemStrokeColor: "#4B96D2" } });
+    applySceneColor(mockApi as never, "background", "#FFCD00");
+    expect(mockApi.updateScene.mock.calls[1][0]).not.toHaveProperty("appState");
   });
 });

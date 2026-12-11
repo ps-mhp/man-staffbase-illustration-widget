@@ -12,9 +12,10 @@
  */
 
 import { emptyConfig } from "../model/config";
-import { sampleConfig } from "../model/config.testing";
+import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.testing";
 import {
   ColorableElement,
+  addIcon,
   addImage,
   colorUpdates,
   elementLabel,
@@ -68,6 +69,21 @@ describe("Editor-Operationen", () => {
     expect(elementLabel(config, "box")).toBe("Form „Zelle“");
     expect(elementLabel(config, "arrow")).toBe("Pfeil");
     expect(elementLabel(config, "fehlt")).toBe("fehlt");
+    expect(elementLabel(iconSampleConfig(), "star")).toBe("Icon");
+  });
+
+  it("setzt neue Icons 48 px breit um die gewünschte Mitte, ganz in die Fläche", () => {
+    const config = addIcon(sampleConfig(), "desktop", SAMPLE_ICON, "neu", { x: 500, y: 250 });
+    expect(config.elements.neu).toEqual(SAMPLE_ICON);
+    expect(config.layouts.desktop!.items.at(-1)).toEqual({ id: "neu", x: 476, y: 226, w: 48, h: 48, rotation: 0 });
+    const wide = addIcon(sampleConfig(), "desktop", { ...SAMPLE_ICON, viewBox: "0 0 32 16" }, "breit", { x: 990, y: -40 });
+    expect(wide.layouts.desktop!.items.at(-1)).toEqual({ id: "breit", x: 952, y: 0, w: 48, h: 24, rotation: 0 });
+  });
+
+  it("setzt neue Icons ohne Mitte in die Mitte des Layouts", () => {
+    const config = addIcon(sampleConfig(), "desktop", SAMPLE_ICON, "neu");
+    expect(config.layouts.desktop!.items.at(-1)).toMatchObject({ x: 476, y: 226 });
+    expect(addIcon(sampleConfig(), "mobile", SAMPLE_ICON, "neu")).toEqual(sampleConfig());
   });
 
   it("ändert Flächengröße und Hintergrund", () => {
@@ -95,12 +111,14 @@ describe("Editor-Operationen", () => {
       { id: "i", type: "image", locked: false, isDeleted: false },
       { id: "l", type: "rectangle", locked: true, isDeleted: false },
       { id: "n", type: "ellipse", locked: false, isDeleted: false },
+      { id: "s", type: "image", locked: false, isDeleted: false, customData: { illustrationIcon: { icon: "shape/stern", viewBox: "0 0 16 16", paths: [{ d: "M0 0" }] } } },
     ];
-    const selected = { r: true, a: true, i: true, l: true } as const;
+    const selected = { r: true, a: true, i: true, l: true, s: true } as const;
     expect(colorUpdates(elements, selected, "stroke", "#E40045")).toEqual([
       { id: "r", updates: { strokeColor: "#E40045" } },
       { id: "r__label", updates: { strokeColor: "#E40045" } },
       { id: "a", updates: { strokeColor: "#E40045" } },
+      { id: "s", updates: { strokeColor: "#E40045" } },
     ]);
     expect(colorUpdates(elements, selected, "background", "#FFCD00")).toEqual([
       { id: "r", updates: { backgroundColor: "#FFCD00" } },

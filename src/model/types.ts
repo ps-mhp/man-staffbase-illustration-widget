@@ -73,7 +73,28 @@ export interface ImageContent {
   alt: string;
 }
 
-export type ElementContent = TextContent | ShapeContent | LineContent | ImageContent;
+/** Ein Pfad einer Icon-Zeichnung; `evenOdd` steht für `fill-rule="evenodd"`. */
+export interface IconPath {
+  d: string;
+  evenOdd?: boolean;
+}
+
+/**
+ * Ein Icon aus `@shared/icons`. Die Zeichnung (viewBox und Pfade) wird beim
+ * Einfügen aus der Bibliothek kopiert: Die Seite zeichnet sie, ohne die
+ * Zeichnungen aller Icons zu laden. Dekorativ, ohne eigenen Alt-Text.
+ */
+export interface IconContent {
+  type: "icon";
+  /** ID in `@shared/icons`, etwa `craft/truck` */
+  icon: string;
+  color: string;
+  /** Koordinaten der Zeichnung, etwa `0 0 16 16` */
+  viewBox: string;
+  paths: IconPath[];
+}
+
+export type ElementContent = TextContent | ShapeContent | LineContent | ImageContent | IconContent;
 
 export interface LayoutItem {
   id: string;

@@ -11,9 +11,10 @@
  * limitations under the License.
  */
 
-import { sampleConfig } from "../model/config.testing";
+import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.testing";
 import { IllustrationConfig, LineContent } from "../model/types";
 import { BG_IMAGE_ID, CANVAS_ID, SceneElement, filesFor, sceneFromModel, toRadians } from "./scene-from-model";
+import { iconCustomData, iconFileOf } from "./scene-icon";
 
 const byId = (elements: SceneElement[], id: string): SceneElement => {
   const element = elements.find((candidate) => candidate.id === id);
@@ -174,6 +175,24 @@ describe("sceneFromModel", () => {
     }
     expect(byId(scene, "title")).toMatchObject({ groupIds: [], locked: false });
     expect(byId(scene, CANVAS_ID)).toMatchObject({ groupIds: [], locked: true });
+  });
+
+  it("zeichnet Icons als Bild aus ihrer SVG-Datei, Farbe als Linienfarbe", () => {
+    const scene = sceneFromModel(iconSampleConfig(), "desktop");
+    const file = iconFileOf(SAMPLE_ICON, SAMPLE_ICON.color);
+    expect(byId(scene.elements, "star")).toMatchObject({
+      type: "image",
+      x: 600,
+      y: 200,
+      width: 48,
+      height: 48,
+      angle: toRadians(30),
+      fileId: file.fileId,
+      strokeColor: "#4B96D2",
+      customData: iconCustomData(SAMPLE_ICON),
+    });
+    expect(scene.images).toContainEqual(file);
+    expect(filesFor([file])).toEqual([{ id: file.fileId, mimeType: "image/svg+xml", dataURL: file.url, created: 0 }]);
   });
 
   it("liefert ohne Layout eine leere Szene", () => {

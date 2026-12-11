@@ -26,6 +26,7 @@ import React, {
 import { round2 } from "../model/round";
 import {
   HAlign,
+  IconContent,
   IllustrationConfig,
   ImageContent,
   Layout,
@@ -314,6 +315,36 @@ function Picture({ item, image }: { item: LayoutItem; image: ImageContent }): Re
   );
 }
 
+/** Gespeichert wird nur, was die Konfiguration selbst prüft; ein beschädigtes Icon fällt weg. */
+const isDrawable = (icon: IconContent): boolean =>
+  typeof icon.viewBox === "string" &&
+  Array.isArray(icon.paths) &&
+  icon.paths.every((path) => typeof path?.d === "string");
+
+/**
+ * Ein Icon aus seiner gespeicherten Zeichnung, als verschachteltes SVG in der
+ * Box; ohne die Icon-Bibliothek. Dekorativ: den Namen trägt der Alt-Text.
+ */
+function Icon({ item, icon }: { item: LayoutItem; icon: IconContent }): ReactElement | null {
+  if (!isDrawable(icon)) return null;
+  return (
+    <svg
+      x={item.x}
+      y={item.y}
+      width={item.w}
+      height={item.h}
+      viewBox={icon.viewBox}
+      preserveAspectRatio="xMidYMid meet"
+      fill={icon.color}
+      aria-hidden
+    >
+      {icon.paths.map((path, index) => (
+        <path key={index} d={path.d} fillRule={path.evenOdd === true ? "evenodd" : undefined} />
+      ))}
+    </svg>
+  );
+}
+
 function Item({ item, config }: { item: LayoutItem; config: IllustrationConfig }): ReactElement | null {
   const content = config.elements[item.id];
   if (content === undefined) return null;
@@ -337,6 +368,9 @@ function Item({ item, config }: { item: LayoutItem; config: IllustrationConfig }
       break;
     case "image":
       body = <Picture item={item} image={content} />;
+      break;
+    case "icon":
+      body = <Icon item={item} icon={content} />;
       break;
     default:
       body = <Shape item={item} shape={content} styles={config.textStyles} />;

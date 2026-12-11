@@ -12,7 +12,7 @@
  */
 
 import { emptyConfig } from "./model/config";
-import { sampleConfig } from "./model/config.testing";
+import { iconSampleConfig, sampleConfig } from "./model/config.testing";
 import { illustrationFromTranslated, illustrationToTranslatable, isTranslatedIllustrationHtml } from "./translation-payload";
 
 describe("illustrationToTranslatable", () => {
@@ -31,6 +31,12 @@ describe("illustrationToTranslatable", () => {
     const config = sampleConfig();
     config.elements.title = { type: "text", align: "left", vAlign: "top", paragraphs: [{ style: "Text", runs: [{ text: "<b>&\nzwei" }] }] };
     expect(illustrationToTranslatable(config)).toContain("<span>&lt;b&gt;&amp;<br>zwei</span>");
+  });
+
+  it("lässt Icons aus: sie tragen keinen Text", () => {
+    expect(illustrationToTranslatable(iconSampleConfig())).toBe(illustrationToTranslatable(sampleConfig()));
+    const translated = illustrationFromTranslated(illustrationToTranslatable(iconSampleConfig()) ?? "", iconSampleConfig());
+    expect(translated.elements.star).toEqual(iconSampleConfig().elements.star);
   });
 
   it("liefert ohne Text nichts", () => {

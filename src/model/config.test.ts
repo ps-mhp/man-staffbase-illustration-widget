@@ -12,7 +12,7 @@
  */
 
 import { DEFAULT_MOBILE_BELOW, emptyConfig, parseConfig, serializeConfig } from "./config";
-import { sampleConfig } from "./config.testing";
+import { iconSampleConfig, sampleConfig } from "./config.testing";
 
 describe("serializeConfig / parseConfig", () => {
   it("überlebt den Rundlauf und kodiert als Payload", () => {
@@ -58,6 +58,10 @@ describe("serializeConfig / parseConfig", () => {
       },
     };
     expect(parseConfig(serializeConfig(config))).toEqual(config);
+  });
+
+  it("hält Icons samt Zeichnung im Rundlauf", () => {
+    expect(parseConfig(serializeConfig(iconSampleConfig()))).toEqual(iconSampleConfig());
   });
 
   it("füllt fehlende Felder mit Vorgaben", () => {

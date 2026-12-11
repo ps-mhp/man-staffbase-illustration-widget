@@ -15,7 +15,7 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { sampleConfig } from "../model/config.testing";
+import { iconSampleConfig, sampleConfig } from "../model/config.testing";
 import { ColorBar, ILLUSTRATION_PALETTE, usedColors } from "./color-tools";
 
 describe("Farbwerkzeuge", () => {
@@ -34,6 +34,7 @@ describe("Farbwerkzeuge", () => {
 
   it("sammelt die Farben der Grafik", () => {
     expect(usedColors(sampleConfig())).toEqual(["#ACB1B6", "#000000", "#FFFFFF", "#E40045", "#303C49"]);
+    expect(usedColors(iconSampleConfig())).toContain("#4B96D2");
   });
 
   it("färbt Linie/Text und Füllung der Auswahl", async () => {

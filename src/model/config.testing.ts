@@ -11,7 +11,7 @@
  * limitations under the License.
  */
 
-import { IllustrationConfig } from "./types";
+import { IconContent, IllustrationConfig } from "./types";
 
 /** Kleine, vollständige Grafik: je ein Element jeder Art, nur Desktop. */
 export function sampleConfig(): IllustrationConfig {
@@ -59,5 +59,25 @@ export function sampleConfig(): IllustrationConfig {
     fallback: "scale",
     mobileBelow: 600,
     altText: "Aufbau einer Batterie",
+  };
+}
+
+/** Ein Stern-Icon mit zwei Pfaden, einer davon `evenodd`. */
+export const SAMPLE_ICON: IconContent = {
+  type: "icon",
+  icon: "shape/stern",
+  color: "#4B96D2",
+  viewBox: "0 0 16 16",
+  paths: [{ d: "M8 0L16 8L8 16L0 8Z" }, { d: "M7 7H9V9H7Z", evenOdd: true }],
+};
+
+/** `sampleConfig` mit dem Icon `star` (48 × 48) zuoberst. */
+export function iconSampleConfig(): IllustrationConfig {
+  const config = sampleConfig();
+  const desktop = config.layouts.desktop!;
+  return {
+    ...config,
+    elements: { ...config.elements, star: SAMPLE_ICON },
+    layouts: { desktop: { ...desktop, items: [...desktop.items, { id: "star", x: 600, y: 200, w: 48, h: 48, rotation: 30 }] } },
   };
 }

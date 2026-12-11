@@ -14,7 +14,7 @@
 import React from "react";
 import { act, render, screen } from "@testing-library/react";
 
-import { sampleConfig } from "../model/config.testing";
+import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.testing";
 import { IllustrationConfig, Layout } from "../model/types";
 import { IllustrationSvg } from "./illustration-svg";
 
@@ -56,6 +56,36 @@ describe("IllustrationSvg", () => {
       },
     };
     expect(renderSvg(grouped).innerHTML).toBe(plain);
+  });
+
+  it("zeichnet Icons aus der gespeicherten Zeichnung, gedreht und in ihrer Farbe", () => {
+    const container = renderSvg(iconSampleConfig());
+    const group = container.querySelector('[data-id="star"]')!;
+    expect(group).toHaveAttribute("transform", "rotate(30 624 224)");
+    const icon = group.querySelector("svg")!;
+    expect(icon).toHaveAttribute("viewBox", "0 0 16 16");
+    expect(icon).toHaveAttribute("x", "600");
+    expect(icon).toHaveAttribute("y", "200");
+    expect(icon).toHaveAttribute("width", "48");
+    expect(icon).toHaveAttribute("height", "48");
+    expect(icon).toHaveAttribute("fill", "#4B96D2");
+    expect(icon).toHaveAttribute("preserveAspectRatio", "xMidYMid meet");
+    // Dekorativ: den Namen trägt der Alt-Text der ganzen Grafik.
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    const paths = Array.from(icon.querySelectorAll("path"));
+    expect(paths.map((path) => path.getAttribute("d"))).toEqual(SAMPLE_ICON.paths.map((path) => path.d));
+    expect(paths.map((path) => path.getAttribute("fill-rule"))).toEqual([null, "evenodd"]);
+  });
+
+  it("übergeht beschädigte Icons, ohne abzubrechen", () => {
+    const config = iconSampleConfig();
+    const broken: IllustrationConfig = {
+      ...config,
+      elements: { ...config.elements, star: { ...SAMPLE_ICON, paths: "M0 0" as never } },
+    };
+    const container = renderSvg(broken);
+    expect(container.querySelector('[data-id="star"] svg')).toBeNull();
+    expect(container.querySelector('[data-id="box"]')).not.toBeNull();
   });
 
   it("dreht um den Mittelpunkt der Box", () => {

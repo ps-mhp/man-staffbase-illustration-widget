@@ -34,6 +34,7 @@ import { Breakpoint, IllustrationConfig } from "../model/types";
 import { ColorTarget, ColorableElement, colorUpdates } from "./editor-ops";
 import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig, stable } from "./model-from-scene";
 import { BG_IMAGE_ID, CANVAS_ID, Scene, filesFor, sceneFromModel } from "./scene-from-model";
+import { IconFile, IconSceneElement, iconFileFixes } from "./scene-icon";
 import { hostScopedCss } from "./shadow-css";
 
 export interface ExcalidrawCanvasProps {
@@ -107,6 +108,8 @@ const sceneElements = (scene: Scene): ExcalidrawElement[] =>
 const sceneFiles = (scene: Scene): BinaryFileData[] => filesFor(scene.images) as unknown as BinaryFileData[];
 
 const asInput = (elements: readonly ExcalidrawElement[]): SceneInput[] => elements as unknown as SceneInput[];
+const asIconInput = (elements: readonly ExcalidrawElement[]): IconSceneElement[] => elements as unknown as IconSceneElement[];
+const iconFiles = (files: readonly IconFile[]): BinaryFileData[] => filesFor(files) as unknown as BinaryFileData[];
 
 const isWrongFont = (element: ExcalidrawElement): boolean =>
   element.type === "text" && !element.isDeleted && element.fontFamily !== FONT_FAMILY.Helvetica;
@@ -163,10 +166,15 @@ function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown>
 }
 
 /**
- * Entfernt `drop`, löst Text von Linien, stellt Text auf Helvetica und setzt
- * nicht speicherbare Eigenschaften zurück; `null`, wenn nichts zu tun ist.
+ * Entfernt `drop`, löst Text von Linien, stellt Text auf Helvetica, setzt
+ * nicht speicherbare Eigenschaften zurück und gibt umgefärbten Icons die
+ * Datei `iconFileIds` ihrer Farbe; `null`, wenn nichts zu tun ist.
  */
-function repaired(elements: readonly ExcalidrawElement[], drop: ReadonlySet<string>): ExcalidrawElement[] | null {
+function repaired(
+  elements: readonly ExcalidrawElement[],
+  drop: ReadonlySet<string>,
+  iconFileIds: ReadonlyMap<string, string>,
+): ExcalidrawElement[] | null {
   const labels = linearLabels(elements);
   const unbound = new Set(labels.keys());
   const containers = new Set(labels.values());
@@ -183,6 +191,8 @@ function repaired(elements: readonly ExcalidrawElement[], drop: ReadonlySet<stri
     if (containers.has(element.id)) {
       updates.boundElements = (element.boundElements ?? []).filter((bound) => !unbound.has(bound.id));
     }
+    const iconFileId = iconFileIds.get(element.id);
+    if (iconFileId !== undefined) updates.fileId = iconFileId;
     if (Object.keys(updates).length === 0) return element;
     dirty = true;
     return newElementWith(element, updates);
@@ -245,8 +255,9 @@ export function ExcalidrawCanvas({
       const elements = sceneElements(scene);
       // Etwa Alternativtext, Darstellung oder Mobil-Schwelle: die Szene bleibt, wie sie ist.
       if (key !== sceneKey.current) {
-        api.addFiles(sceneFiles(scene));
         api.updateScene({ elements, captureUpdate: CaptureUpdateAction.NEVER });
+        // Nach der Szene: `addFiles` lädt sofort, was schon ein Element zeigt (etwa ein neues Icon).
+        api.addFiles(sceneFiles(scene));
         version.current = getSceneVersion(elements);
         sceneKey.current = key;
       }
@@ -293,10 +304,16 @@ export function ExcalidrawCanvas({
 
       const foreign = foreignImageIds(shown.current, asInput(elements), knownSrcs.current);
       const unsupported = elements.filter((element) => !element.isDeleted && !SUPPORTED_TYPES.has(element.type));
-      const fixed = repaired(elements, new Set([...foreign, ...unsupported.map((element) => element.id)]));
+      const iconFixes = iconFileFixes(asIconInput(elements));
+      const fixed = repaired(
+        elements,
+        new Set([...foreign, ...unsupported.map((element) => element.id)]),
+        new Map(iconFixes.map((fix) => [fix.id, fix.file.fileId])),
+      );
       const api = apiRef.current;
       if (fixed !== null && api !== null) {
         api.updateScene({ elements: fixed, captureUpdate: CaptureUpdateAction.NEVER });
+        if (iconFixes.length > 0) api.addFiles(iconFiles(iconFixes.map((fix) => fix.file)));
         if (foreign.length > 0) callbacks.current.onForeignImages?.(foreign.length);
         return;
       }
@@ -341,7 +358,12 @@ export function ExcalidrawCanvas({
   );
 }
 
-/** CI-Farbleiste: färbt die Auswahl als ein Undo-Schritt. */
+/**
+ * CI-Farbleiste: färbt die Auswahl als ein Undo-Schritt; Icons bekommen im
+ * selben Schritt die Datei ihrer neuen Farbe. Die Linienfarbe gilt wie in
+ * Excalidraw danach auch für neue Elemente (`currentItemStrokeColor`), neue
+ * Icons nehmen sie ebenfalls.
+ */
 export function applySceneColor(api: ExcalidrawImperativeAPI, target: ColorTarget, color: string): void {
   const elements = api.getSceneElementsIncludingDeleted();
   const changes = colorUpdates(
@@ -352,11 +374,21 @@ export function applySceneColor(api: ExcalidrawImperativeAPI, target: ColorTarge
   );
   if (changes.length === 0) return;
   const byId = new Map(changes.map((change) => [change.id, change.updates]));
+  const recolored = elements.flatMap((element) => {
+    const updates = byId.get(element.id);
+    return updates === undefined ? [] : [{ ...element, ...updates }];
+  });
+  const icons = new Map(iconFileFixes(asIconInput(recolored)).map((fix) => [fix.id, fix.file]));
   api.updateScene({
     elements: elements.map((element) => {
       const updates = byId.get(element.id);
-      return updates === undefined ? element : newElementWith(element, updates);
+      if (updates === undefined) return element;
+      const icon = icons.get(element.id);
+      const merged: Record<string, unknown> = icon === undefined ? updates : { ...updates, fileId: icon.fileId };
+      return newElementWith(element, merged);
     }),
+    ...(target === "stroke" ? { appState: { currentItemStrokeColor: color } } : {}),
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
+  if (icons.size > 0) api.addFiles(iconFiles([...icons.values()]));
 }

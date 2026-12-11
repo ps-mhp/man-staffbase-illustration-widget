@@ -17,7 +17,8 @@ import type { PickedImage } from "@shared/media/media-picker";
 
 import { round2 } from "../model/round";
 import { plainText } from "../model/text";
-import { Breakpoint, IllustrationConfig, ImageContent, Layout } from "../model/types";
+import { Breakpoint, IconContent, IllustrationConfig, ImageContent, Layout } from "../model/types";
+import { readIconDrawing } from "./scene-icon";
 
 export type ConfigUpdate = (change: (config: IllustrationConfig) => IllustrationConfig) => void;
 
@@ -82,6 +83,45 @@ export function addImage(
   };
 }
 
+/** Breite neuer Icons in px. */
+export const ICON_SIZE = 48;
+
+/** Breite und Höhe im Seitenverhältnis der viewBox, die längere Seite `size`. */
+function iconBox(viewBox: string, size: number): { w: number; h: number } {
+  const [, , width = 1, height = 1] = viewBox.trim().split(/[\s,]+/).map(Number);
+  if (!(width > 0) || !(height > 0)) return { w: size, h: size };
+  const scale = size / Math.max(width, height);
+  return { w: round2(width * scale), h: round2(height * scale) };
+}
+
+const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), Math.max(min, max));
+
+/**
+ * Neues Icon zuoberst, um `center` (etwa die Mitte des sichtbaren Bereichs)
+ * und ganz in der Fläche; ohne `center` in der Mitte des Layouts.
+ */
+export function addIcon(
+  config: IllustrationConfig,
+  breakpoint: Breakpoint,
+  content: IconContent,
+  id: string,
+  center?: { x: number; y: number },
+): IllustrationConfig {
+  const layout = config.layouts[breakpoint];
+  if (layout === undefined) return config;
+  const { w, h } = iconBox(content.viewBox, ICON_SIZE);
+  const middle = center ?? { x: layout.width / 2, y: layout.height / 2 };
+  const x = round2(clamp(middle.x - w / 2, 0, layout.width - w));
+  const y = round2(clamp(middle.y - h / 2, 0, layout.height - h));
+  return {
+    ...updateLayout(config, breakpoint, (current) => ({
+      ...current,
+      items: [...current.items, { id, x, y, w, h, rotation: 0 }],
+    })),
+    elements: { ...config.elements, [id]: content },
+  };
+}
+
 export function setImageSrc(config: IllustrationConfig, id: string, src: string): IllustrationConfig {
   const content = config.elements[id];
   if (content?.type !== "image") return config;
@@ -109,6 +149,8 @@ export function elementLabel(config: IllustrationConfig, id: string): string {
       return "Linie";
     case "arrow":
       return "Pfeil";
+    case "icon":
+      return "Icon";
     default: {
       const label = plainText(content.label ?? []);
       return label === "" ? "Form" : `Form „${shorten(label)}“`;
@@ -169,14 +211,16 @@ export interface ColorableElement {
   isDeleted: boolean;
   containerId?: string | null;
   boundElements?: readonly { id: string; type: string }[] | null;
+  /** Bei Icons die Kennung (`scene-icon.ts`). */
+  customData?: unknown;
 }
 
 const FILLABLE = new Set(["rectangle", "ellipse", "diamond"]);
 
 /**
  * Was die CI-Farbleiste ändert: Linie/Text bei allem außer Bildern (samt
- * gebundener Beschriftung), Füllung nur bei Flächen. Gesperrte Elemente
- * (Zeichenfläche, Hintergrundbild) bleiben unberührt.
+ * gebundener Beschriftung), Füllung nur bei Flächen. Icons sind Bilder, ihre
+ * Farbe ist aber die Linienfarbe. Gesperrte Elemente bleiben unberührt.
  */
 export function colorUpdates(
   elements: readonly ColorableElement[],
@@ -191,7 +235,7 @@ export function colorUpdates(
       if (FILLABLE.has(element.type)) updates.set(element.id, { backgroundColor: color });
       continue;
     }
-    if (element.type === "image") continue;
+    if (element.type === "image" && readIconDrawing(element.customData) === undefined) continue;
     updates.set(element.id, { strokeColor: color });
     for (const bound of element.boundElements ?? []) {
       if (bound.type === "text") updates.set(bound.id, { strokeColor: color });

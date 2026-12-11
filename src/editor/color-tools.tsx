@@ -63,6 +63,9 @@ export function usedColors(config: IllustrationConfig): string[] {
         add(content.stroke);
         content.label?.forEach((p) => p.runs.forEach((run) => add(run.color)));
         break;
+      case "icon":
+        add(content.color);
+        break;
       case "image":
         break;
     }

@@ -15,12 +15,14 @@
  * Modell → Excalidraw-Szene für genau ein Layout. Rein und ohne Laufzeit-
  * Import aus Excalidraw: die Rohdaten vervollständigt `restoreElements` im
  * Host. Bilder verweisen über `fileId` = Medien-URL auf ihre Datei; Excalidraw
- * lädt sie per `img.src`, ohne sie abzurufen oder zu speichern.
+ * lädt sie per `img.src`, ohne sie abzurufen oder zu speichern. Icons sind
+ * Bilder mit einer SVG-dataURL aus ihrer Zeichnung (`scene-icon.ts`).
  */
 
 import { round2 } from "../model/round";
 import {
   Breakpoint,
+  IconContent,
   IllustrationConfig,
   ImageContent,
   LayoutItem,
@@ -29,6 +31,7 @@ import {
   ShapeContent,
   TextContent,
 } from "../model/types";
+import { IconFile, iconCustomData, iconFileOf } from "./scene-icon";
 import { TextStyles, editorText, lineHeightOf, shownColor, styleOf } from "./scene-text";
 
 export const CANVAS_ID = "__illustration_canvas";
@@ -70,6 +73,8 @@ export interface SceneElement {
 export interface SceneImage {
   fileId: string;
   url: string;
+  /** Nur Icons: ihre SVG-dataURL. Medien gelten als PNG (siehe `filesFor`). */
+  mimeType?: "image/svg+xml";
 }
 
 export interface Scene {
@@ -77,17 +82,20 @@ export interface Scene {
   images: SceneImage[];
 }
 
-/** Gestalt von Excalidraws `BinaryFileData`; die dataURL ist hier die Medien-URL. */
+/** Gestalt von Excalidraws `BinaryFileData`; die dataURL ist hier die Medien-URL oder das SVG eines Icons. */
 export interface SceneFile {
   id: string;
-  mimeType: "image/png";
+  mimeType: "image/png" | "image/svg+xml";
   dataURL: string;
   created: number;
 }
 
-/** `mimeType` immer PNG: bei `image/svg+xml` läse Excalidraw die URL als SVG-Text. */
+/**
+ * Medien immer als PNG: bei `image/svg+xml` läse Excalidraw die URL als
+ * SVG-Text. Icons sind echte SVG-dataURLs und bleiben SVG.
+ */
 export const filesFor = (images: readonly SceneImage[]): SceneFile[] =>
-  images.map((image) => ({ id: image.fileId, mimeType: "image/png", dataURL: image.url, created: 0 }));
+  images.map((image) => ({ id: image.fileId, mimeType: image.mimeType ?? "image/png", dataURL: image.url, created: 0 }));
 
 interface Box {
   x: number;
@@ -253,6 +261,15 @@ function imageElement(id: string, box: Box, angle: number, src: string, membersh
   };
 }
 
+/** Ein Icon als Bild seiner SVG-Datei; die Farbe steht in `strokeColor`, die Kennung in `customData`. */
+function iconElement(item: LayoutItem, content: IconContent, file: IconFile): SceneElement {
+  return {
+    ...imageElement(item.id, boxOf(item), toRadians(item.rotation), file.fileId, membershipOf(item)),
+    strokeColor: content.color,
+    customData: iconCustomData(content),
+  };
+}
+
 function withArrows(element: SceneElement, arrows: string[]): SceneElement {
   if (arrows.length === 0) return element;
   return { ...element, boundElements: arrows.map((id) => ({ id, type: "arrow" })) };
@@ -262,6 +279,7 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
   const layout = config.layouts[breakpoint];
   if (layout === undefined) return { elements: [], images: [] };
   const urls = new Set<string>();
+  const iconFiles = new Map<string, IconFile>();
   const full: Box = { x: 0, y: 0, w: layout.width, h: layout.height };
   const elements: SceneElement[] = [
     {
@@ -329,7 +347,13 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
         elements.push(withArrows(imageElement(item.id, boxOf(item), angle, image.src, membershipOf(item)), arrows));
         break;
       }
+      case "icon": {
+        const file = iconFileOf(content, content.color);
+        iconFiles.set(file.fileId, file);
+        elements.push(withArrows(iconElement(item, content, file), arrows));
+        break;
+      }
     }
   }
-  return { elements, images: [...urls].map((url) => ({ fileId: url, url })) };
+  return { elements, images: [...[...urls].map((url) => ({ fileId: url, url })), ...iconFiles.values()] };
 }
