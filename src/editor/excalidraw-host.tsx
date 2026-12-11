@@ -34,6 +34,7 @@ import { Breakpoint, IllustrationConfig } from "../model/types";
 import { ColorTarget, ColorableElement, colorUpdates } from "./editor-ops";
 import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig, stable } from "./model-from-scene";
 import { BG_IMAGE_ID, CANVAS_ID, Scene, filesFor, sceneFromModel } from "./scene-from-model";
+import { hostScopedCss } from "./shadow-css";
 
 export interface ExcalidrawCanvasProps {
   config: IllustrationConfig;
@@ -44,6 +45,9 @@ export interface ExcalidrawCanvasProps {
   /** Eingefügte Bilder ohne Medien-URL wurden entfernt. */
   onForeignImages?: (count: number) => void;
 }
+
+/** Excalidraws Stylesheet, `:root` auf den Shadow Host umgeschrieben (siehe `shadow-css.ts`). */
+const EXCALIDRAW_CSS = hostScopedCss(excalidrawCss);
 
 /** Elementarten, die das Modell abbildet; alles andere entfernt der Host. */
 const SUPPORTED_TYPES = new Set(["text", "rectangle", "ellipse", "diamond", "line", "arrow", "image"]);
@@ -308,7 +312,7 @@ export function ExcalidrawCanvas({
       onDropCapture={touch}
       onPasteCapture={touch}
     >
-      <style>{excalidrawCss}</style>
+      <style>{EXCALIDRAW_CSS}</style>
       <Excalidraw
         excalidrawAPI={handleApi}
         initialData={initialData}
