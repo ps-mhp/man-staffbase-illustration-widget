@@ -1,0 +1,310 @@
+/*!
+ * Copyright 2026, MHP Management und IT-Beratung GmbH and contributors.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Modell → Excalidraw-Szene für genau ein Layout. Rein und ohne Laufzeit-
+ * Import aus Excalidraw: die Rohdaten vervollständigt `restoreElements` im
+ * Host. Bilder verweisen über `fileId` = Medien-URL auf ihre Datei; Excalidraw
+ * lädt sie per `img.src`, ohne sie abzurufen oder zu speichern.
+ */
+
+import { round2 } from "../model/round";
+import {
+  Breakpoint,
+  IllustrationConfig,
+  ImageContent,
+  LayoutItem,
+  LineContent,
+  Paragraph,
+  ShapeContent,
+  TextContent,
+} from "../model/types";
+import { TextStyles, editorText, lineHeightOf, shownColor, styleOf } from "./scene-text";
+
+export const CANVAS_ID = "__illustration_canvas";
+export const BG_IMAGE_ID = "__illustration_bg_image";
+export const LABEL_SUFFIX = "__label";
+/** `FONT_FAMILY.Helvetica` in Excalidraw 0.18.1: lokal, ohne Netzabruf. */
+export const HELVETICA = 2;
+/** `ROUNDNESS.ADAPTIVE_RADIUS`: fester Eckenradius in px. */
+export const ADAPTIVE_RADIUS = 3;
+/** Excalidraws Radius, wenn `roundness.value` fehlt (`DEFAULT_ADAPTIVE_RADIUS`). */
+export const DEFAULT_RADIUS = 32;
+/** `BOUND_TEXT_PADDING` in Excalidraw. */
+const LABEL_PADDING = 5;
+const CANVAS_STROKE = "#CBD5E1";
+
+export const isReservedId = (id: string): boolean => id === CANVAS_ID || id === BG_IMAGE_ID || id.endsWith(LABEL_SUFFIX);
+export const labelIdOf = (id: string): string => `${id}${LABEL_SUFFIX}`;
+export const toRadians = (degrees: number): number => (degrees * Math.PI) / 180;
+
+export type Point = [number, number];
+
+/** Dreht `point` um `center` im Uhrzeigersinn – wie SVG `rotate()` und Excalidraw `angle` (y nach unten). */
+export function rotatePoint([x, y]: Point, [cx, cy]: Point, degrees: number): Point {
+  if (degrees === 0) return [x, y];
+  const rad = toRadians(degrees);
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = x - cx;
+  const dy = y - cy;
+  return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+}
+
+export interface SceneElement {
+  id: string;
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface SceneImage {
+  fileId: string;
+  url: string;
+}
+
+export interface Scene {
+  elements: SceneElement[];
+  images: SceneImage[];
+}
+
+/** Gestalt von Excalidraws `BinaryFileData`; die dataURL ist hier die Medien-URL. */
+export interface SceneFile {
+  id: string;
+  mimeType: "image/png";
+  dataURL: string;
+  created: number;
+}
+
+/** `mimeType` immer PNG: bei `image/svg+xml` läse Excalidraw die URL als SVG-Text. */
+export const filesFor = (images: readonly SceneImage[]): SceneFile[] =>
+  images.map((image) => ({ id: image.fileId, mimeType: "image/png", dataURL: image.url, created: 0 }));
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const boxOf = (item: LayoutItem): Box => ({ x: item.x, y: item.y, w: item.w, h: item.h });
+
+function common(id: string, type: string, box: Box, angle = 0): SceneElement {
+  return {
+    id,
+    type,
+    x: box.x,
+    y: box.y,
+    width: box.w,
+    height: box.h,
+    angle,
+    strokeColor: "#000000",
+    backgroundColor: "transparent",
+    fillStyle: "solid",
+    strokeWidth: 1,
+    strokeStyle: "solid",
+    roughness: 0,
+    opacity: 100,
+    roundness: null,
+    groupIds: [],
+    frameId: null,
+    boundElements: null,
+    link: null,
+    locked: false,
+    isDeleted: false,
+  };
+}
+
+function textElement(
+  id: string,
+  box: Box,
+  angle: number,
+  paragraphs: readonly Paragraph[],
+  styles: TextStyles,
+  scale: number,
+): SceneElement {
+  const style = styleOf(styles, paragraphs[0]?.style);
+  const text = editorText(paragraphs);
+  return {
+    ...common(id, "text", box, angle),
+    strokeColor: shownColor(paragraphs, styles),
+    text,
+    originalText: text,
+    fontSize: round2(style.fontSize * scale),
+    fontFamily: HELVETICA,
+    lineHeight: lineHeightOf(style),
+    textAlign: "left",
+    verticalAlign: "top",
+    containerId: null,
+    autoResize: false,
+    customData: { paragraphs },
+  };
+}
+
+const SHAPE_TYPE: Readonly<Record<ShapeContent["type"], string>> = {
+  rect: "rectangle",
+  ellipse: "ellipse",
+  diamond: "diamond",
+};
+
+function shapeElements(item: LayoutItem, content: ShapeContent, styles: TextStyles, arrows: string[]): SceneElement[] {
+  const angle = toRadians(item.rotation);
+  const radius = content.type === "rect" ? (content.radius ?? 0) : 0;
+  const label = content.label !== undefined && content.label.length > 0 ? content.label : undefined;
+  const bound = [
+    ...(label !== undefined ? [{ id: labelIdOf(item.id), type: "text" }] : []),
+    ...arrows.map((id) => ({ id, type: "arrow" })),
+  ];
+  const shape: SceneElement = {
+    ...common(item.id, SHAPE_TYPE[content.type], boxOf(item), angle),
+    backgroundColor: content.fill ?? "transparent",
+    strokeColor: content.stroke ?? "transparent",
+    strokeWidth: content.strokeWidth ?? 1,
+    roundness: radius > 0 ? { type: ADAPTIVE_RADIUS, value: radius } : null,
+    boundElements: bound.length > 0 ? bound : null,
+  };
+  if (label === undefined) return [shape];
+  const scale = item.fontScale ?? 1;
+  const style = styleOf(styles, label[0]?.style);
+  const height = round2(label.length * style.fontSize * scale * lineHeightOf(style));
+  const box: Box = {
+    x: item.x + LABEL_PADDING,
+    y: round2(item.y + (item.h - height) / 2),
+    w: Math.max(0, item.w - 2 * LABEL_PADDING),
+    h: height,
+  };
+  return [
+    shape,
+    {
+      ...textElement(labelIdOf(item.id), box, angle, label, styles, scale),
+      textAlign: "center",
+      verticalAlign: "middle",
+      containerId: item.id,
+      autoResize: true,
+    },
+  ];
+}
+
+const bindingOf = (id: string | undefined): Record<string, unknown> | null =>
+  id === undefined ? null : { elementId: id, focus: 0, gap: 0 };
+
+function lineElement(item: LayoutItem, content: LineContent): SceneElement {
+  const center: Point = [item.x + item.w / 2, item.y + item.h / 2];
+  const absolute = content.points.map(([px, py]) =>
+    rotatePoint([item.x + px * item.w, item.y + py * item.h], center, item.rotation),
+  );
+  const [x0, y0] = absolute[0] ?? [item.x, item.y];
+  const points = absolute.map(([x, y]): Point => [round2(x - x0), round2(y - y0)]);
+  const xs = points.map((point) => point[0]);
+  const ys = points.map((point) => point[1]);
+  return {
+    ...common(item.id, content.type, {
+      x: round2(x0),
+      y: round2(y0),
+      w: round2(Math.max(0, ...xs) - Math.min(0, ...xs)),
+      h: round2(Math.max(0, ...ys) - Math.min(0, ...ys)),
+    }),
+    strokeColor: content.stroke,
+    strokeWidth: content.strokeWidth,
+    strokeStyle: content.dashed ? "dashed" : "solid",
+    points,
+    lastCommittedPoint: null,
+    startArrowhead: content.startArrow ? "triangle" : null,
+    endArrowhead: content.endArrow ? "triangle" : null,
+    startBinding: bindingOf(content.startBinding),
+    endBinding: bindingOf(content.endBinding),
+  };
+}
+
+function imageElement(id: string, box: Box, angle: number, src: string): SceneElement {
+  return {
+    ...common(id, "image", box, angle),
+    strokeColor: "transparent",
+    fileId: src === "" ? null : src,
+    status: "pending",
+    scale: [1, 1],
+    crop: null,
+  };
+}
+
+function withArrows(element: SceneElement, arrows: string[]): SceneElement {
+  if (arrows.length === 0) return element;
+  return { ...element, boundElements: arrows.map((id) => ({ id, type: "arrow" })) };
+}
+
+export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoint): Scene {
+  const layout = config.layouts[breakpoint];
+  if (layout === undefined) return { elements: [], images: [] };
+  const urls = new Set<string>();
+  const full: Box = { x: 0, y: 0, w: layout.width, h: layout.height };
+  const elements: SceneElement[] = [
+    {
+      ...common(CANVAS_ID, "rectangle", full),
+      strokeColor: CANVAS_STROKE,
+      backgroundColor: layout.background?.color ?? "transparent",
+      locked: true,
+    },
+  ];
+  const backgroundImage = layout.background?.image;
+  if (backgroundImage !== undefined && backgroundImage !== "") {
+    elements.push({ ...imageElement(BG_IMAGE_ID, full, 0, backgroundImage), locked: true });
+    urls.add(backgroundImage);
+  }
+
+  const arrowsTo = new Map<string, string[]>();
+  for (const item of layout.items) {
+    const content = config.elements[item.id];
+    if (content?.type !== "line" && content?.type !== "arrow") continue;
+    for (const target of [content.startBinding, content.endBinding]) {
+      if (target !== undefined) arrowsTo.set(target, [...(arrowsTo.get(target) ?? []), item.id]);
+    }
+  }
+
+  for (const item of layout.items) {
+    const content = config.elements[item.id];
+    if (content === undefined) continue;
+    const arrows = arrowsTo.get(item.id) ?? [];
+    const angle = toRadians(item.rotation);
+    switch (content.type) {
+      case "text": {
+        const text: TextContent = content;
+        elements.push(
+          withArrows(
+            {
+              ...textElement(item.id, boxOf(item), angle, text.paragraphs, config.textStyles, item.fontScale ?? 1),
+              textAlign: text.align,
+              verticalAlign: text.vAlign,
+            },
+            arrows,
+          ),
+        );
+        break;
+      }
+      case "rect":
+      case "ellipse":
+      case "diamond":
+        elements.push(...shapeElements(item, content, config.textStyles, arrows));
+        break;
+      case "line":
+      case "arrow":
+        elements.push(lineElement(item, content));
+        break;
+      case "image": {
+        const image: ImageContent = content;
+        if (image.src !== "") urls.add(image.src);
+        elements.push(withArrows(imageElement(item.id, boxOf(item), angle, image.src), arrows));
+        break;
+      }
+    }
+  }
+  return { elements, images: [...urls].map((url) => ({ fileId: url, url })) };
+}
