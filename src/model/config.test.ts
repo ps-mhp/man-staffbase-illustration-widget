@@ -32,6 +32,10 @@ describe("serializeConfig / parseConfig", () => {
     },
   );
 
+  it.each([42, true, false, {}])("liefert null für Nicht-Zeichenkette %p (parseAttributes)", (raw) => {
+    expect(parseConfig(raw)).toBeNull();
+  });
+
   it("füllt fehlende Felder mit Vorgaben", () => {
     expect(parseConfig(JSON.stringify({ version: 1, elements: {}, layouts: {} }))).toEqual(emptyConfig());
     expect(emptyConfig().mobileBelow).toBe(DEFAULT_MOBILE_BELOW);

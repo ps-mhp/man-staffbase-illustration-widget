@@ -48,8 +48,9 @@ function baseOf(value: unknown, layouts: Partial<Record<Breakpoint, Layout>>): B
  * Liest das Attribut `illustration`. Ohne `b64:`-Präfix gilt der Wert als
  * rohes JSON. Läuft auch in der DOM-losen Sandbox des Content-Exports.
  */
-export function parseConfig(raw: string | null | undefined): IllustrationConfig | null {
-  if (raw === null || raw === undefined || raw.trim() === "") return null;
+export function parseConfig(raw: unknown): IllustrationConfig | null {
+  // `parseAttributes` liefert je nach Inhalt auch Zahl oder Wahrheitswert.
+  if (typeof raw !== "string" || raw.trim() === "") return null;
   const text = isPayload(raw) ? decodePayload(raw) : raw;
   if (text === null) return null;
 
