@@ -28,6 +28,7 @@ import type { AppState } from "@excalidraw/excalidraw/types";
 import { newElementId } from "./editor-ops";
 import { BindTarget, FIXED_BINDING_DISTANCE, Point, fixedPointBindingOf, outlinePointToward, pointBindingOf } from "./scene-binding";
 import { isReservedId } from "./scene-from-model";
+import { RANDOM_STAMP as BASE_STAMP, Stamp, randomInteger, stamped } from "./scene-stamp";
 import { Shared, sharedOf } from "./style-ops";
 import { round2 } from "../model/round";
 
@@ -57,27 +58,16 @@ export interface ConnectElement extends BindTarget {
 }
 
 /** Zufall und Zeit für neue Elemente und Versionen; in Tests fest. */
-export interface ConnectStamp {
+export interface ConnectStamp extends Stamp {
   id: () => string;
   seed: () => number;
-  nonce: () => number;
-  now: () => number;
 }
-
-/** 31 Bit wie Excalidraws `randomInteger`, nie 0. */
-const randomInteger = (): number => Math.floor(Math.random() * 2 ** 31) || 1;
 
 export const RANDOM_STAMP: ConnectStamp = {
+  ...BASE_STAMP,
   id: () => newElementId(),
   seed: randomInteger,
-  nonce: randomInteger,
-  now: () => Date.now(),
 };
-
-/** Wie Excalidraws `newElementWith`: neues Objekt, höhere Version, neue Nonce. */
-function bumped<E extends ConnectElement>(element: E, updates: Readonly<Record<string, unknown>>, stamp: ConnectStamp): E {
-  return { ...element, ...updates, version: (element.version ?? 0) + 1, versionNonce: stamp.nonce(), updated: stamp.now() };
-}
 
 /** Felder, die nur rechtwinklige Pfeile haben. */
 const ELBOW_ONLY = ["fixedSegments", "startIsSpecial", "endIsSpecial"];
@@ -318,7 +308,7 @@ export function setRouting<E extends ConnectElement>(
     if (selected[element.id] !== true || !isRoutable(element) || routingOf(element) === routing) return element;
     changed = true;
     const updates = routing === "elbow" ? toElbow(element, byId) : toStraight(element, byId);
-    const updated = bumped(element, updates, stamp);
+    const updated = stamped(element, updates, stamp);
     return routing === "elbow" ? updated : withoutElbowFields(updated);
   });
   return changed ? next : elements;
@@ -492,7 +482,7 @@ export function connectShapes<E extends ConnectElement>(
   } as ConnectElement;
   const next = elements.map((element) =>
     element.id === from.id || element.id === to.id
-      ? bumped(element, { boundElements: [...(element.boundElements ?? []), { id, type: "arrow" }] }, stamp)
+      ? stamped(element, { boundElements: [...(element.boundElements ?? []), { id, type: "arrow" }] }, stamp)
       : element,
   );
   return { elements: [...next, arrow], arrowId: id };

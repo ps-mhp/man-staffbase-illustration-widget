@@ -30,6 +30,7 @@ import type { AppState } from "@excalidraw/excalidraw/types";
 
 import { Breakpoint, ElementContent, HAlign, IllustrationConfig, Paragraph, Run, TextStyle, VAlign } from "../model/types";
 import { ADAPTIVE_RADIUS, isReservedId } from "./scene-from-model";
+import { RANDOM_STAMP, stamped } from "./scene-stamp";
 
 /** Die gewählten Elemente haben verschiedene Werte. */
 export const MIXED = "mixed";
@@ -217,9 +218,6 @@ export function sceneChanges<T>(style: SceneStyle<T>, targets: readonly StyleEle
     .map((element) => ({ id: element.id, updates: style.updates(value) }));
 }
 
-/** 31 Bit wie Excalidraws `randomInteger`. */
-const randomNonce = (): number => Math.floor(Math.random() * 2 ** 31);
-
 /**
  * Wie Excalidraws `newElementWith`: neue Objekte mit höherer Version und
  * neuer Nonce, damit Excalidraws Store die Änderung als Undo-Schritt nimmt.
@@ -227,15 +225,14 @@ const randomNonce = (): number => Math.floor(Math.random() * 2 ** 31);
 export function withChanges<E extends StyleElement>(
   elements: readonly E[],
   changes: readonly StyleChange[],
-  nonce: () => number = randomNonce,
-  now: () => number = Date.now,
+  nonce: () => number = RANDOM_STAMP.nonce,
+  now: () => number = RANDOM_STAMP.now,
 ): readonly E[] {
   if (changes.length === 0) return elements;
   const byId = new Map(changes.map((change) => [change.id, change.updates]));
   return elements.map((element) => {
     const updates = byId.get(element.id);
-    if (updates === undefined) return element;
-    return { ...element, ...updates, version: (element.version ?? 0) + 1, versionNonce: nonce(), updated: now() };
+    return updates === undefined ? element : stamped(element, updates, { nonce, now });
   });
 }
 

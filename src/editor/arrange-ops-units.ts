@@ -18,6 +18,10 @@
  */
 
 import { BG_IMAGE_ID, CANVAS_ID } from "./scene-from-model";
+import { RANDOM_STAMP, Stamp, stamped } from "./scene-stamp";
+
+export { RANDOM_STAMP, stamped };
+export type { Stamp };
 
 export interface BoundRef {
   readonly id: string;
@@ -51,17 +55,6 @@ export interface ArrangeElement {
 
 export type SelectedIds = Readonly<Record<string, boolean>>;
 
-/** Versionsnummern geänderter Elemente, wie `newElementWith` in Excalidraw. */
-export interface Stamp {
-  nonce: () => number;
-  now: () => number;
-}
-
-/** 31 Bit wie Excalidraws `randomInteger`, nie 0. */
-export const RANDOM_STAMP: Stamp = {
-  nonce: () => Math.floor(Math.random() * 2 ** 31) || 1,
-  now: () => Date.now(),
-};
 
 /** Bindungen von Linien, die nur das Modell kennt (`restoreElements` löscht sie in der Szene). */
 export type ConnectorBindings = ReadonlyMap<string, { start?: string; end?: string }>;
@@ -81,10 +74,6 @@ export interface ArrangeOptions {
 export const PINNED: ReadonlySet<string> = new Set([CANVAS_ID, BG_IMAGE_ID]);
 
 export const isLinear = (element: ArrangeElement): boolean => element.type === "line" || element.type === "arrow";
-
-export function stamped<E extends ArrangeElement>(element: E, updates: Readonly<Record<string, unknown>>, stamp: Stamp): E {
-  return { ...element, ...updates, version: element.version + 1, versionNonce: stamp.nonce(), updated: stamp.now() };
-}
 
 const byIdOf = <E extends ArrangeElement>(elements: readonly E[]): Map<string, E> =>
   new Map(elements.map((element) => [element.id, element]));

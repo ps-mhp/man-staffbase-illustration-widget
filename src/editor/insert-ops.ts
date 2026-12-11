@@ -29,6 +29,10 @@ import { CI_COLORS } from "../model/colors";
 import { round2 } from "../model/round";
 import { IconContent, IllustrationConfig, Layout, LayoutItem } from "../model/types";
 import { BG_IMAGE_ID, CANVAS_ID } from "./scene-from-model";
+import { RANDOM_STAMP, Stamp, stamped } from "./scene-stamp";
+
+export { RANDOM_STAMP };
+export type { Stamp };
 
 /** Die Felder eines Excalidraw-Elements, die diese Operationen lesen. */
 export interface GroupableElement {
@@ -46,27 +50,11 @@ export interface GroupableElement {
 
 export type SelectedIds = Readonly<Record<string, boolean>>;
 
-/** Versionsnummern geänderter Elemente, wie `newElementWith` in Excalidraw. */
-export interface Stamp {
-  nonce: () => number;
-  now: () => number;
-}
-
-/** 31 Bit wie Excalidraws `randomInteger`, nie 0. */
-export const RANDOM_STAMP: Stamp = {
-  nonce: () => Math.floor(Math.random() * 2 ** 31) || 1,
-  now: () => Date.now(),
-};
-
 export const newGroupId = (now: number = Date.now(), random: () => number = Math.random): string =>
   `group-${now.toString(36)}-${Math.floor(random() * 1_000_000).toString(36)}`;
 
 /** Fläche und Hintergrundbild sperrt der Host; sie bleiben gesperrt. */
 const HOST_LOCKED: ReadonlySet<string> = new Set([CANVAS_ID, BG_IMAGE_ID]);
-
-function stamped<E extends GroupableElement>(element: E, updates: Readonly<Record<string, unknown>>, stamp: Stamp): E {
-  return { ...element, ...updates, version: element.version + 1, versionNonce: stamp.nonce(), updated: stamp.now() };
-}
 
 /** Beschriftung einer Form: zählt nicht als eigenes Element, folgt aber ihrer Form. */
 const isLabel = (element: GroupableElement): boolean => element.type === "text" && element.containerId != null;
