@@ -95,6 +95,27 @@ describe("Illustration", () => {
       expect(teaser).toHaveFocus();
     });
 
+    it("sperrt das Scrollen der Seite, solange das Overlay offen ist", () => {
+      document.body.style.overflow = "auto";
+      render(<Illustration config={config} />);
+      setWidth(500);
+      fireEvent.click(screen.getByRole("button", { name: "Infografik anzeigen" }));
+      expect(document.body.style.overflow).toBe("hidden");
+      fireEvent.click(screen.getByRole("button", { name: "Schließen" }));
+      expect(document.body.style.overflow).toBe("auto");
+      document.body.style.overflow = "";
+    });
+
+    it("hält den Fokus mit Tab im Overlay", () => {
+      render(<Illustration config={config} />);
+      setWidth(500);
+      fireEvent.click(screen.getByRole("button", { name: "Infografik anzeigen" }));
+      const close = screen.getByRole("button", { name: "Schließen" });
+      // `false` heißt: Der Standard (Fokus verlässt das Overlay) wurde verhindert.
+      expect(fireEvent.keyDown(close, { key: "Tab" })).toBe(false);
+      expect(close).toHaveFocus();
+    });
+
     it("schließt mit dem Knopf", () => {
       render(<Illustration config={config} />);
       setWidth(500);

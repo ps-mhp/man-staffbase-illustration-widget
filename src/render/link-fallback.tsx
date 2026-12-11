@@ -13,6 +13,7 @@
 
 import React, { ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { startFocusTrap } from "@shared/modal-focus-trap";
 
 import { IllustrationConfig, Layout } from "../model/types";
 import { IllustrationSvg } from "./illustration-svg";
@@ -30,6 +31,18 @@ interface OverlayProps extends LinkFallbackProps {
 
 function Overlay({ config, layout, css, onClose }: OverlayProps): ReactElement {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Fokus bleibt im Overlay, die Seite dahinter scrollt nicht mit.
+  useEffect(() => {
+    const stopFocusTrap = dialogRef.current === null ? () => {} : startFocusTrap(dialogRef.current);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      stopFocusTrap();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, []);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -41,7 +54,7 @@ function Overlay({ config, layout, css, onClose }: OverlayProps): ReactElement {
   }, [onClose]);
 
   return (
-    <div className="illustration-overlay" role="dialog" aria-modal="true" aria-label={config.altText || "Infografik"}>
+    <div ref={dialogRef} className="illustration-overlay" role="dialog" aria-modal="true" aria-label={config.altText || "Infografik"}>
       <style>{css}</style>
       <button ref={closeRef} type="button" className="illustration-overlay__close" onClick={onClose}>
         Schließen
