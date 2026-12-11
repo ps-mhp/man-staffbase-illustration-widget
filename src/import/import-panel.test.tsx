@@ -12,9 +12,10 @@
  */
 
 import React from "react";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { stubMediaClient } from "@shared/media/media-client.testing";
+import { MediaApiError, MediaClient, MediaItem } from "@shared/media/media-client";
+import { mediaItem, stubMediaClient } from "@shared/media/media-client.testing";
 import { PickedMedia } from "@shared/media/media-picker";
 
 import { FIXTURE_SPREAD_PATH, fixtureFiles, fixtureIdml, geometry, zipIdml } from "../idml/fixture.testing";
@@ -46,6 +47,8 @@ jest.mock("../idml/import", () => {
   };
 });
 
+const FILE_LABEL = "IDML-Datei und Bilder";
+
 const media = (fileName: string, url: string): PickedMedia => ({ id: fileName, url, fileName, kind: "image" });
 
 /** Zwei mögliche Zeichenflächen auf demselben Druckbogen: `canvas` (1000 × 500) und `inner` (400 × 200). */
@@ -58,26 +61,43 @@ function twoCanvases(): Uint8Array {
   return zipIdml(files);
 }
 
-function setup(options: { current?: IllustrationConfig; bytes?: Uint8Array } = {}) {
+/** Lädt hoch wie die Mediathek: der Dateiname wird zur Kennung. */
+const uploaded = async (file: File): Promise<MediaItem> =>
+  mediaItem(file.name.replace(/\W+/g, "-"), { fileName: file.name });
+
+function setup(options: { current?: IllustrationConfig; bytes?: Uint8Array; client?: MediaClient } = {}) {
   const onImport = jest.fn<void, [IllustrationConfig]>();
   const onCancel = jest.fn();
   const pick = jest.fn<void, [string, (media: PickedMedia) => void]>();
+  const client = options.client ?? stubMediaClient({ uploadMedia: jest.fn(uploaded) });
   render(
     <ImportPanel
       current={options.current ?? emptyConfig()}
-      client={stubMediaClient()}
+      client={client}
       pick={pick}
       onImport={onImport}
       onCancel={onCancel}
       readFile={async () => options.bytes ?? fixtureIdml()}
     />,
   );
-  const user = userEvent.setup();
+  // Auch Dateien außerhalb von `accept` (etwa `.ai`) erreichen das Panel, wie über „Alle Dateien“.
+  const user = userEvent.setup({ applyAccept: false });
+  const choose = (...names: string[]): Promise<void> =>
+    user.upload(screen.getByLabelText(FILE_LABEL), names.map((name) => new File(["x"], name, { type: "image/png" })));
   const upload = async (): Promise<void> => {
-    await user.upload(screen.getByLabelText("IDML-Datei"), new File(["idml"], "grafik.idml"));
+    await choose("grafik.idml");
     await screen.findByText("Schriftgrößen fürs Web");
   };
-  return { onImport, onCancel, pick, user, upload, imported: () => onImport.mock.calls.at(-1)![0] };
+  return {
+    onImport,
+    onCancel,
+    pick,
+    user,
+    upload,
+    choose,
+    uploadMedia: client.uploadMedia as jest.Mock,
+    imported: () => onImport.mock.calls.at(-1)![0],
+  };
 }
 
 beforeEach(() => {
@@ -150,7 +170,7 @@ describe("ImportPanel", () => {
 
   it("meldet eine Datei, die keine IDML ist", async () => {
     const { user } = setup({ bytes: new Uint8Array([1, 2, 3]) });
-    await user.upload(screen.getByLabelText("IDML-Datei"), new File(["x"], "kaputt.idml"));
+    await user.upload(screen.getByLabelText(FILE_LABEL), new File(["x"], "kaputt.idml"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Die Datei ist kein IDML-Paket (ZIP nicht lesbar).");
     expect(screen.getByRole("button", { name: "Importieren" })).toBeDisabled();
   });
@@ -175,7 +195,86 @@ describe("ImportPanel", () => {
   it("liest dieselbe Datei beim erneuten Wählen noch einmal", async () => {
     const { upload } = setup();
     await upload();
-    expect(screen.getByLabelText("IDML-Datei")).toHaveValue("");
+    expect(screen.getByLabelText(FILE_LABEL)).toHaveValue("");
+  });
+
+  it("lädt passende Bilder zusammen mit der IDML hoch und ordnet sie zu", async () => {
+    const { choose, user, uploadMedia, imported } = setup();
+    await choose("grafik.idml", "eMob Laden.png", "Anderes.png", "Legende.png");
+    expect(await screen.findByText("→ eMob Laden.png")).toBeInTheDocument();
+    expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
+    expect(uploadMedia.mock.calls.map(([file]: [File]) => file.name)).toEqual(["eMob Laden.png", "Legende.png"]);
+    expect(screen.getByText("„Anderes.png“ passt zu keinem verknüpften Bild.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Importieren" }));
+    expect(imported().elements.img).toEqual({
+      type: "image",
+      src: "https://cdn.example.test/eMob-Laden-png.png?token=1",
+      alt: "eMob Laden",
+    });
+  });
+
+  it("ordnet Bilder, die vor der IDML kommen, nach dem Laden zu", async () => {
+    const { choose, uploadMedia } = setup();
+    await choose("Legende.png");
+    expect(uploadMedia).not.toHaveBeenCalled();
+    await choose("grafik.idml");
+    expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
+    expect(uploadMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("ersetzt ein zugeordnetes Bild durch ein neu hochgeladenes", async () => {
+    const { upload, choose, user, pick, uploadMedia } = setup();
+    await upload();
+    await user.click(screen.getByRole("button", { name: "Bild für „Legende.png“ wählen" }));
+    act(() => pick.mock.calls[0][1](media("alt.png", "https://cdn.example/alt.png")));
+    await choose("Legende.png");
+    expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
+    expect(screen.queryByText("→ alt.png")).toBeNull();
+    expect(uploadMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("bittet bei Illustrator-, EPS- und PDF-Dateien um PNG oder SVG", async () => {
+    const { upload, choose, uploadMedia } = setup();
+    await upload();
+    await choose("eMob Laden.ai");
+    expect(
+      screen.getByText("Bitte als PNG oder SVG exportieren (z. B. InDesign → Export → HTML liefert passende PNGs)."),
+    ).toBeInTheDocument();
+    expect(uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it("sperrt Importieren, solange Bilder hochgeladen werden", async () => {
+    let finish: (item: MediaItem) => void = () => undefined;
+    const client = stubMediaClient({ uploadMedia: jest.fn(() => new Promise<MediaItem>((resolve) => (finish = resolve))) });
+    const { upload, choose } = setup({ client });
+    await upload();
+    await choose("Legende.png");
+    expect(screen.getByText("wird hochgeladen …")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importieren" })).toBeDisabled();
+    await act(async () => finish(mediaItem("legende", { fileName: "Legende.png" })));
+    expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importieren" })).toBeEnabled();
+  });
+
+  it("zeigt einen Fehler beim Hochladen an der Verknüpfung", async () => {
+    const client = stubMediaClient({
+      uploadMedia: jest.fn(async () => {
+        throw new MediaApiError("Die Datei ist zu groß.", 413);
+      }),
+    });
+    const { upload, choose } = setup({ client });
+    await upload();
+    await choose("Legende.png");
+    expect(await screen.findByText("Die Datei ist zu groß.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Importieren" })).toBeEnabled();
+  });
+
+  it("nimmt IDML und Bilder per Ablegen vom Rechner", async () => {
+    const { uploadMedia } = setup();
+    const files = [new File(["x"], "grafik.idml"), new File(["x"], "Legende.png", { type: "image/png" })];
+    fireEvent.drop(screen.getByTestId("illustration-import"), { dataTransfer: { types: ["Files"], files } });
+    expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
   });
 
   it("bricht ab", async () => {

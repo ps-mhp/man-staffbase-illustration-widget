@@ -121,6 +121,12 @@
   overflow: auto;
 }
 
+// Dateien vom Rechner schweben über dem Import.
+.illustration-import--over {
+  outline: 2px dashed currentColor;
+  outline-offset: -8px;
+}
+
 .illustration-import__title {
   margin: 0;
   font-size: 18px;

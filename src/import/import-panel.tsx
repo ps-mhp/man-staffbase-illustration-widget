@@ -11,9 +11,13 @@
  * limitations under the License.
  */
 
-/** Import-Dialog: IDML lesen, Zeichenfläche, Webgrößen und Bilder wählen, übernehmen. */
+/**
+ * Import-Dialog: IDML lesen, Zeichenfläche, Webgrößen und Bilder wählen,
+ * übernehmen. Bilder vom Rechner (gewählt oder hereingezogen) werden nur
+ * hochgeladen, wenn ihr Name zu einer Verknüpfung passt.
+ */
 
-import React, { ReactElement, useState } from "react";
+import React, { ReactElement, useRef, useState } from "react";
 import { DropZone } from "@man/config-ui/drop/drop-zone";
 import { Field } from "@man/config-ui/form/field";
 import { FormSection } from "@man/config-ui/form/form-section";
@@ -22,21 +26,27 @@ import { Button } from "@man/config-ui/primitives/button";
 import { Input } from "@man/config-ui/primitives/input";
 import { MediaClient } from "@shared/media/media-client";
 import { PickedMedia } from "@shared/media/media-picker";
+import { messageOf, pickMedia } from "@shared/media/media-picker-model";
 import { useMediaDrop } from "@shared/media/use-media-drop";
 
 import { PickImage } from "../editor/settings-panel";
-import { ImportResult, importIdml } from "../idml/import";
+import { ImportResult, UnresolvedLink, importIdml } from "../idml/import";
 import { IllustrationConfig } from "../model/types";
+import { droppedFiles, hasFiles } from "./dropped-files";
 import {
+  IMPORT_FILE_ACCEPT,
   applyImport,
   canvasLabel,
   defaultFontSizes,
   importErrorMessage,
   isUnsupportedLink,
+  matchImages,
   matchUpload,
   readFileBytes,
   replacesLayouts,
+  sortImportFiles,
   toFontSizes,
+  withImageType,
 } from "./import-model";
 
 export interface ImportPanelProps {
@@ -61,6 +71,12 @@ interface Assigned {
   fileName: string;
 }
 
+/** Ein Upload vom Rechner je Verknüpfung: läuft noch oder ist gescheitert. */
+type Upload = { busy: true } | { busy: false; error: string };
+
+export const VECTOR_HINT = "Bitte als PNG oder SVG exportieren (z. B. InDesign → Export → HTML liefert passende PNGs).";
+const WAITING_HINT = "Die Bilder werden zugeordnet, sobald eine IDML-Datei geladen ist.";
+
 const sizeTexts = (preview: ImportResult): Record<string, string> =>
   Object.fromEntries(
     Object.entries(defaultFontSizes(preview.config.textStyles)).map(([name, size]) => [name, String(size)]),
@@ -80,9 +96,44 @@ export function ImportPanel({
   const [images, setImages] = useState<Record<string, Assigned>>({});
   const [dropStatus, setDropStatus] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [uploads, setUploads] = useState<Record<string, Upload>>({});
+  const [fileNotes, setFileNotes] = useState<string[]>([]);
+  const [filesOver, setFilesOver] = useState(false);
+  /** Die Verknüpfungen der geladenen Datei – für Rückrufe nach `await`. */
+  const linksRef = useRef<readonly UnresolvedLink[] | null>(null);
+  /** Bilder, die vor der IDML kamen. */
+  const pendingRef = useRef<File[]>([]);
+  /** Je Verknüpfung der jüngste Upload; ältere und solche zu einer früheren Datei verfallen. */
+  const uploadTokens = useRef<Record<string, object>>({});
+  const dragDepth = useRef(0);
 
-  const assign = (key: string, media: PickedMedia): void =>
+  const forgetUpload = (key: string): void => {
+    delete uploadTokens.current[key];
+    setUploads((current) => {
+      const rest = { ...current };
+      delete rest[key];
+      return rest;
+    });
+  };
+
+  const assign = (key: string, media: PickedMedia): void => {
+    forgetUpload(key);
     setImages((current) => ({ ...current, [key]: { url: media.url, fileName: media.fileName } }));
+  };
+
+  const uploadFor = async (link: UnresolvedLink, file: File): Promise<void> => {
+    const token = {};
+    uploadTokens.current[link.key] = token;
+    setUploads((current) => ({ ...current, [link.key]: { busy: true } }));
+    try {
+      const media = await pickMedia(client, await client.uploadMedia(withImageType(file)), true);
+      if (uploadTokens.current[link.key] === token) assign(link.key, media);
+    } catch (err) {
+      if (uploadTokens.current[link.key] !== token) return;
+      const error = messageOf(err, `„${file.name}“ konnte nicht hochgeladen werden.`);
+      setUploads((current) => ({ ...current, [link.key]: { busy: false, error } }));
+    }
+  };
 
   const drop = useMediaDrop({
     client,
@@ -98,9 +149,12 @@ export function ImportPanel({
     },
   });
 
-  const load = async (file: File): Promise<void> => {
+  /** Liest die IDML; liefert ihre Verknüpfungen oder `null`, wenn sie nicht lesbar war. */
+  const load = async (file: File): Promise<readonly UnresolvedLink[] | null> => {
     setError(null);
     setConfirming(false);
+    uploadTokens.current = {};
+    setUploads({});
     try {
       const bytes = await readFile(file);
       const preview = importIdml(bytes);
@@ -108,10 +162,58 @@ export function ImportPanel({
       setSizes(sizeTexts(preview));
       setImages({});
       setDropStatus("");
+      linksRef.current = preview.unresolvedLinks;
     } catch (err) {
       setLoaded(null);
       setError(importErrorMessage(err));
+      linksRef.current = null;
     }
+    return linksRef.current;
+  };
+
+  /** Gewählte oder abgelegte Dateien: die erste IDML laden, passende Bilder hochladen. */
+  const takeFiles = async (files: readonly File[]): Promise<void> => {
+    const sorted = sortImportFiles(files);
+    const links = sorted.idml === undefined ? linksRef.current : await load(sorted.idml);
+    const images = [...pendingRef.current, ...sorted.images];
+    const notes = sorted.vectors.length > 0 ? [VECTOR_HINT] : [];
+    if (links === null) {
+      pendingRef.current = images;
+      setFileNotes(images.length > 0 ? [...notes, WAITING_HINT] : notes);
+      return;
+    }
+    pendingRef.current = [];
+    const { matched, unmatched } = matchImages(links, images);
+    setFileNotes([...notes, ...unmatched.map((file) => `„${file.name}“ passt zu keinem verknüpften Bild.`)]);
+    for (const { link, file } of matched) void uploadFor(link, file);
+  };
+
+  const fileDrop = {
+    onDragEnter: (event: React.DragEvent) => {
+      if (!hasFiles(event.dataTransfer)) return;
+      event.preventDefault();
+      dragDepth.current += 1;
+      setFilesOver(true);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      if (!hasFiles(event.dataTransfer)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDragLeave: (event: React.DragEvent) => {
+      if (!hasFiles(event.dataTransfer)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setFilesOver(false);
+    },
+    onDrop: (event: React.DragEvent) => {
+      if (!hasFiles(event.dataTransfer)) return;
+      event.preventDefault();
+      dragDepth.current = 0;
+      setFilesOver(false);
+      droppedFiles(event.dataTransfer).then(takeFiles, () =>
+        setError("Die abgelegten Dateien ließen sich nicht lesen."),
+      );
+    },
   };
 
   const chooseCanvas = (canvasId: string): void => {
@@ -120,6 +222,7 @@ export function ImportPanel({
     try {
       const preview = importIdml(loaded.bytes, { canvasId });
       setLoaded({ ...loaded, preview, canvasId });
+      linksRef.current = preview.unresolvedLinks;
       setSizes((current) => ({ ...sizeTexts(preview), ...current }));
     } catch (err) {
       setError(importErrorMessage(err));
@@ -150,24 +253,40 @@ export function ImportPanel({
   const preview = loaded?.preview;
   const styles = preview === undefined ? [] : Object.entries(preview.config.textStyles);
   const links = preview?.unresolvedLinks ?? [];
+  const uploading = Object.values(uploads).some((upload) => upload.busy);
 
   return (
-    <div className="illustration-import" data-testid="illustration-import">
+    <div
+      className={`illustration-import${filesOver ? " illustration-import--over" : ""}`}
+      data-testid="illustration-import"
+      {...fileDrop}
+    >
       <h2 className="illustration-import__title">Aus InDesign importieren</h2>
 
-      <FormSection title="Datei" description="Eine IDML-Datei aus InDesign (Datei → Exportieren → InDesign Markup).">
-        <Field label="IDML-Datei">
+      <FormSection
+        title="Datei"
+        description="Die IDML-Datei aus InDesign (Datei → Exportieren → InDesign Markup) und die Bilder dazu. Wählen Sie alles zusammen oder ziehen Sie Dateien und Ordner hierher. Tipp: InDesign → Exportieren → HTML legt die Bilder passend benannt im Ordner „…-web-resources/image“ ab."
+      >
+        <Field label="IDML-Datei und Bilder">
           <input
             type="file"
-            accept=".idml"
+            multiple
+            accept={IMPORT_FILE_ACCEPT}
             onChange={(event) => {
-              const file = event.target.files?.[0];
+              const files = Array.from(event.target.files ?? []);
               // Leeren, damit dieselbe Datei erneut gewählt werden kann.
               event.target.value = "";
-              if (file !== undefined) void load(file);
+              if (files.length > 0) void takeFiles(files);
             }}
           />
         </Field>
+        <p role="status" className="illustration-import__hint">
+          {fileNotes.map((note) => (
+            <span key={note} className="illustration-import__warning">
+              {note}
+            </span>
+          ))}
+        </p>
         {error !== null && (
           <p role="alert" className="illustration-import__error">
             {error}
@@ -238,7 +357,7 @@ export function ImportPanel({
       {links.length > 0 && (
         <FormSection
           title="Verknüpfte Bilder"
-          description="Je Bild eine Datei aus der Mediathek wählen oder aus der Leiste hierher ziehen; gleiche Namen werden automatisch zugeordnet."
+          description="Bilder vom Rechner mit gleichem Namen (Endung egal) lädt der Import beim Wählen oder Hereinziehen hoch und ordnet sie zu – etwa aus dem Ordner „…-web-resources/image“ des HTML-Exports. Sie können je Bild auch eine Datei aus der Mediathek wählen oder aus der Leiste hierher ziehen."
         >
           <DropZone
             zone={drop}
@@ -249,16 +368,20 @@ export function ImportPanel({
             <ul className="illustration-import__links">
               {links.map((link) => {
                 const assigned = images[link.key];
+                const upload = uploads[link.key];
                 return (
                   <li key={link.key} className="illustration-import__link">
                     <span className="illustration-import__file">{link.fileName}</span>
-                    {assigned !== undefined ? (
+                    {upload?.busy === true ? (
+                      <span className="illustration-import__hint">wird hochgeladen …</span>
+                    ) : assigned !== undefined ? (
                       <span>{`→ ${assigned.fileName}`}</span>
                     ) : (
                       <span className="illustration-import__hint">
                         {isUnsupportedLink(link.fileName) ? "Als SVG oder PNG exportieren" : "noch keine Datei"}
                       </span>
                     )}
+                    {upload?.busy === false && <span className="illustration-import__error">{upload.error}</span>}
                     <Button
                       variant="outline"
                       size="sm"
@@ -298,7 +421,7 @@ export function ImportPanel({
         <Button variant="ghost" onClick={onCancel}>
           Abbrechen
         </Button>
-        <Button disabled={loaded === null} onClick={runImport}>
+        <Button disabled={loaded === null || uploading} onClick={runImport}>
           {confirming ? "Ersetzen" : "Importieren"}
         </Button>
       </div>
