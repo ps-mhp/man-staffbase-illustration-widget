@@ -1,22 +1,83 @@
 # Schritt für Schritt
 
-TODO: Jede Aufgabe als nummerierte Liste (ol) beschreiben — vollständig, ohne
-Vorwissen, so dass sie ohne Rückfragen ausführbar ist. Voraussetzungen
-(z. B. Spaltenlayout, bereits vorhandene Inhalte) gehören in den ersten
-Schritt.
+## Eine Grafik aus InDesign übernehmen
 
-## Grundfall einrichten
+1. Exportieren Sie die Grafik in InDesign über **Datei → Exportieren** im
+   Format **InDesign Markup (IDML)**. Verknüpfte Illustrator-Dateien (`.ai`)
+   exportieren Sie zusätzlich als SVG oder PNG und laden sie in die
+   Mediathek.
+2. Setzen Sie das Widget **Illustration** auf die Seite und öffnen Sie seine
+   Einstellungen. Das Fenster **Illustration bearbeiten** öffnet sich von
+   selbst; sonst klicken Sie auf **Illustration bearbeiten**.
+3. Klicken Sie auf **Aus InDesign importieren (.idml)** und wählen Sie unter
+   **IDML-Datei** die exportierte Datei.
+4. Gibt es mehrere gefüllte Flächen, wählen Sie unter **Zeichenfläche**, welche
+   den Rahmen der Grafik bildet. Voreingestellt ist die größte.
+5. Prüfen Sie unter **Schriftgrößen fürs Web** die Größe je Absatzformat.
+   `Infografik_Text` ist mit 14 px und `Infografik_Head` mit 28 px
+   vorbelegt, alle anderen mit ihrer Druckgröße.
+6. Ordnen Sie unter **Verknüpfte Bilder** jedem Bild eine Datei zu: über
+   **Wählen** aus der Mediathek oder indem Sie ein Bild aus der Mediathek auf
+   die Liste ziehen. Heißt die Datei wie das Bild in InDesign, wird sie von
+   selbst zugeordnet. Bilder ohne Datei können Sie auch später zuordnen.
+7. Klicken Sie auf **Importieren**. Ersetzt der Import eine vorhandene
+   Grafik, bestätigen Sie mit **Ersetzen**.
+8. Lesen Sie die Hinweise des Imports (etwa „1 Polygon wurde als Rechteck
+   vereinfacht.“) und korrigieren Sie die Grafik bei Bedarf auf der Fläche.
+9. Tragen Sie rechts unter **Alternativtext** ein, was die Grafik zeigt.
+10. Klicken Sie auf **Übernehmen** und speichern Sie die Seite.
 
-1. TODO: Widget platzieren.
-2. TODO: Pflichtfelder ausfüllen — mit exakten Feldnamen aus dem Dialog.
-3. TODO: Speichern und in der Vorschau prüfen.
+## Eine Grafik selbst zeichnen
+
+1. Öffnen Sie das Fenster **Illustration bearbeiten** wie oben und klicken
+   Sie auf **Leere Zeichenfläche**.
+2. Legen Sie rechts unter **Zeichenfläche Desktop** die **Breite (px)** und
+   **Höhe (px)** fest und wählen Sie eine **Hintergrundfarbe** oder über
+   **Hintergrundbild wählen** ein Hintergrundbild.
+3. Zeichnen Sie mit den Werkzeugen über der Fläche Rechtecke, Ellipsen,
+   Rauten, Linien, Pfeile und Texte.
+4. Färben Sie die Auswahl über die Farbleiste über der Fläche: links
+   **Linie und Text** für Linien- und Textfarbe, rechts **Füllung**. Die
+   MAN-Farben stehen oben, jede andere Farbe lässt sich frei wählen.
+5. Bilder fügen Sie über **Bild einfügen** ein oder ziehen sie aus der
+   Mediathek auf die Fläche.
+6. Tragen Sie den **Alternativtext** ein, klicken Sie auf **Übernehmen** und
+   speichern Sie die Seite.
+
+## Ein eigenes Mobil-Layout anlegen
+
+1. Wechseln Sie über der Fläche auf den Reiter **Mobil**. Ohne eigenes
+   Layout zeigt er die Desktop-Grafik verkleinert.
+2. Klicken Sie auf **Eigene Mobil-Version erstellen**. Das Mobil-Layout
+   beginnt als Kopie des Desktop-Layouts.
+3. Ordnen Sie die Elemente für das Handy neu an, etwa untereinander, und
+   passen Sie rechts die Größe der Zeichenfläche an.
+4. Ein Element, das auf dem Handy fehlen soll, löschen Sie auf der Fläche
+   des Reiters **Mobil**. Es bleibt im Desktop-Layout und steht rechts unter
+   **Auf Mobil ausgeblendet**; dort holen Sie es mit **Wieder einblenden**
+   zurück.
+5. Kommen im Desktop-Layout später Elemente hinzu, fragt der Abschnitt
+   **Auf Mobil ausgeblendet**, ob sie ins Mobil-Layout übernommen werden;
+   bestätigen Sie mit **Übernehmen**.
+6. Rechts unter **Mobil-Layout unter (px)** legen Sie fest, ab welcher
+   Breite des Widgets das Mobil-Layout gilt (voreingestellt 600 px).
 
 ## Nachträglich ändern
 
-1. TODO
-2. TODO
+1. Öffnen Sie die Einstellungen des Widgets; das Fenster zeigt die
+   gespeicherte Grafik.
+2. Ändern Sie Texte durch Doppelklick auf der Fläche. Ein geänderter Text
+   gilt in allen Layouts.
+3. Verschieben und Größe ändern wirkt nur im gewählten Reiter.
+4. Der Kopf des Fensters nennt, was sich geändert hat (etwa „2 Elemente
+   geändert“). **Übernehmen** speichert, **Abbrechen** verwirft.
 
 ## Wenn etwas nicht funktioniert
 
-1. TODO: Erste Prüfung.
-2. TODO: Ausweichweg.
+1. Prüfen Sie die Hinweise im Import und im Kopf des Fensters, etwa
+   „1 Bild ohne Datei“. Solche Bilder ordnen Sie rechts unter **Bilder ohne
+   Datei** mit **Datei wählen** zu.
+2. Lässt sich die IDML-Datei nicht lesen, exportieren Sie sie in InDesign
+   erneut als IDML; eine `.indd`-Datei funktioniert nicht.
+3. Lädt der Editor nicht, schließen Sie das Fenster und öffnen Sie die
+   Einstellungen erneut; das Fenster bietet dann **Erneut versuchen** an.

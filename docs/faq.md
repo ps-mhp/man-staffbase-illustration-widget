@@ -1,9 +1,59 @@
 # FAQ
 
-TODO: Für jede Meldung, die das Widget anzeigen kann, eine Frage aufnehmen —
-mit dem exakten Meldungstext, damit sie über die Suche auffindbar ist. Dazu
-die typischen Bedienfehler.
+**Frage:** Der Import meldet „Die Datei ist kein IDML-Paket (ZIP nicht lesbar).“
 
-**Frage:** TODO
+Antwort: Die gewählte Datei ist keine IDML-Datei, oft eine `.indd`. Öffnen
+Sie die Grafik in InDesign und exportieren Sie sie über **Datei →
+Exportieren** im Format **InDesign Markup (IDML)**.
 
-Antwort: TODO
+**Frage:** Bei einem verknüpften Bild steht „Als SVG oder PNG exportieren“.
+
+Antwort: Das Bild ist eine Illustrator-Datei (`.ai`), die Browser nicht
+anzeigen können. Exportieren Sie es in Illustrator als SVG oder PNG, laden
+Sie es in die Mediathek und ordnen Sie es mit **Wählen** zu. Behält die
+Datei den Namen (etwa `eMob Laden.svg` für `eMob Laden.ai`), genügt es, sie
+auf die Liste zu ziehen.
+
+**Frage:** Beim Ablegen steht „„Datei.png“ passt zu keinem verknüpften Bild.“
+
+Antwort: Der Dateiname gleicht keinem Bild aus InDesign. Ordnen Sie die
+Datei über **Wählen** beim passenden Bild zu.
+
+**Frage:** Im Kopf des Fensters steht „1 Bild ohne Datei“.
+
+Antwort: Ein Bild hat noch keine Datei aus der Mediathek und bleibt auf der
+Seite leer. Wählen Sie die Datei rechts unter **Bilder ohne Datei** mit
+**Datei wählen**. Sie können trotzdem übernehmen.
+
+**Frage:** Über der Fläche steht „Eingefügte Bilder ohne Mediathek-Datei wurden entfernt.“
+
+Antwort: Bilder aus der Zwischenablage oder vom Desktop landen nicht in
+der Mediathek und könnten auf der Seite nicht erscheinen. Laden Sie das
+Bild in die Mediathek und fügen Sie es über **Bild einfügen** ein.
+
+**Frage:** Im Editor sieht die Schrift anders aus als auf der Seite.
+
+Antwort: Der Editor zeigt Texte in Helvetica, die Seite in MAN Europe
+Condensed. Zeilen können deshalb an anderer Stelle umbrechen. Prüfen Sie
+das Ergebnis in der Ansicht **Desktop** oder **Mobil** im Kopf des Fensters.
+
+**Frage:** Ich habe auf Mobil ein Element gelöscht, auf dem Desktop ist es noch da.
+
+Antwort: Das ist gewollt. Auf Mobil gelöscht heißt „auf Mobil
+ausgeblendet“. Rechts unter **Auf Mobil ausgeblendet** holen Sie es mit
+**Wieder einblenden** zurück. Löschen Sie es im Reiter **Desktop**,
+verschwindet es überall.
+
+**Frage:** Nach dem Bearbeiten ist ein Wort nicht mehr fett oder farbig.
+
+Antwort: Eine Zeile, die Sie auf der Fläche ändern, übernimmt Format, Farbe
+und Fettung ihres ersten Wortes; Wechsel mitten in der Zeile gehen dabei
+verloren. Unveränderte Zeilen behalten ihre Hervorhebungen. Ändern Sie
+Zeilen mit gemischter Hervorhebung deshalb möglichst in InDesign und
+importieren Sie neu.
+
+**Frage:** Auf dem Handy erscheint statt der Grafik „Infografik anzeigen“.
+
+Antwort: Die Grafik wäre zu klein zum Lesen, und unter **Wenn die Grafik zu
+schmal wird** ist der Link eingestellt. Legen Sie ein eigenes Mobil-Layout
+an oder stellen Sie auf **Skalieren** um.
