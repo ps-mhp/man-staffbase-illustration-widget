@@ -43,9 +43,12 @@
   min-height: 0;
 }
 
+// Steht im `<main>` von `ConfigWorkspace` (kein Flex-Container): Höhe über `min-height`.
 .illustration-editor__start {
+  box-sizing: border-box;
   display: flex;
   flex: 1;
+  min-height: 100%;
   flex-direction: column;
   align-items: center;
   justify-content: center;

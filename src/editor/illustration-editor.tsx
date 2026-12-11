@@ -141,20 +141,23 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
     return (
       <div className="illustration-editor" data-testid="illustration-editor">
         <style>{css}</style>
-        <ImportPanel
-          current={value}
-          client={client}
-          pick={pickImage}
-          onImport={(config) => {
-            update(() => config);
-            apiRef.current = null;
-            setPicked(NOTHING);
-            setTab(config.base);
-            setGeneration((current) => current + 1);
-            setImporting(false);
-          }}
-          onCancel={() => setImporting(false)}
-        />
+        {/* Im Rahmen, damit die Mediathek als Leiste andockt statt als Overlay. */}
+        <ConfigWorkspace className="min-h-0 flex-1">
+          <ImportPanel
+            current={value}
+            client={client}
+            pick={pickImage}
+            onImport={(config) => {
+              update(() => config);
+              apiRef.current = null;
+              setPicked(NOTHING);
+              setTab(config.base);
+              setGeneration((current) => current + 1);
+              setImporting(false);
+            }}
+            onCancel={() => setImporting(false)}
+          />
+        </ConfigWorkspace>
         {panel.overlay}
       </div>
     );
@@ -164,13 +167,15 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
     return (
       <div className="illustration-editor" data-testid="illustration-editor">
         <style>{css}</style>
-        <div className="illustration-editor__start">
-          <p>Noch keine Grafik. Womit möchten Sie beginnen?</p>
-          <div className="illustration-editor__start-actions">
-            <Button onClick={() => update(withBlankCanvas)}>Leere Zeichenfläche</Button>
-            {importButton("outline")}
+        <ConfigWorkspace className="min-h-0 flex-1">
+          <div className="illustration-editor__start">
+            <p>Noch keine Grafik. Womit möchten Sie beginnen?</p>
+            <div className="illustration-editor__start-actions">
+              <Button onClick={() => update(withBlankCanvas)}>Leere Zeichenfläche</Button>
+              {importButton("outline")}
+            </div>
           </div>
-        </div>
+        </ConfigWorkspace>
         {panel.overlay}
       </div>
     );
