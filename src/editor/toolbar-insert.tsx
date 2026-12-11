@@ -30,10 +30,12 @@ import { IconExplorer } from "@shared/icons/icon-explorer";
 import { rememberIcon } from "@shared/icons/recent-icons";
 import { Group, LockKeyhole, LockKeyholeOpen, Plus, Replace, Shapes, Ungroup } from "lucide-react";
 
+import { IconContent } from "../model/types";
 import { addIcon, newElementId } from "./editor-ops";
 import { iconContentFor } from "./icon-drawing";
 import {
   GroupableElement,
+  LockState,
   SelectedIds,
   groupStateOf,
   groupedScene,
@@ -155,18 +157,18 @@ function IconPicker({ onPick, replacing }: IconPickerProps): ReactElement {
   );
 }
 
-export function ToolbarInsert({ api, state, config, breakpoint, update }: ToolbarGroupProps): ReactElement {
-  const extras = useSceneExtras(api);
-  const off = api === null;
-  const selected = asGroupable(state.selected);
-  const groups = groupStateOf(selected, extras.selectedGroupIds);
-  const lock = lockStateOf(selected);
-  /** Genau ein gewähltes Icon: die Wahl im Icon Explorer ersetzt es. */
-  const target = replaceableIcon(config, state.selectedIds);
-  const targetContent = target === undefined ? undefined : config.elements[target];
-  const current = targetContent?.type === "icon" ? targetContent : undefined;
-
+interface IconActions {
   /** Neues Icon in der Mitte des sichtbaren Bereichs (sonst des Layouts), in der zuletzt gewählten Linienfarbe. */
+  insertIcon: (iconId: string) => void;
+  /** Ersetzt das gewählte Icon; Farbe, Mitte, Höhe, Gruppen, Ebene und Sperre bleiben (`replaceIcon`). */
+  swapIcon: (iconId: string) => void;
+}
+
+function iconActions(
+  { api, config, breakpoint, update }: Pick<ToolbarGroupProps, "api" | "config" | "breakpoint" | "update">,
+  target: string | undefined,
+  current: IconContent | undefined,
+): IconActions {
   const insertIcon = (iconId: string): void => {
     const layout = config.layouts[breakpoint];
     if (api === null || layout === undefined) return;
@@ -178,10 +180,8 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
     const center = insertCenter(appState, layout);
     // Vor dem `update` anmelden: der Host spielt das Modell gleich danach in die Szene.
     selectWhenInScene(api, { id });
-    update((current) => addIcon(current, breakpoint, content, id, center));
+    update((latest) => addIcon(latest, breakpoint, content, id, center));
   };
-
-  /** Ersetzt das gewählte Icon; Farbe, Mitte, Höhe, Gruppen, Ebene und Sperre bleiben (`replaceIcon`). */
   const swapIcon = (iconId: string): void => {
     if (target === undefined || current === undefined) return;
     const content = iconContentFor(iconId, current.color);
@@ -189,57 +189,63 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
     rememberIcon(iconId);
     update((latest) => replaceIcon(latest, target, content));
   };
+  return { insertIcon, swapIcon };
+}
 
+interface IconMenuProps {
+  disabled: boolean;
+  /** Das gewählte Icon, das die Wahl ersetzt; sonst fügt sie ein neues ein. */
+  current: IconContent | undefined;
+  actions: IconActions;
+}
+
+function IconMenu({ disabled, current, actions }: IconMenuProps): ReactElement {
+  return (
+    <ToolMenu
+      label={current === undefined ? "Icon einfügen" : "Icon ersetzen"}
+      title={
+        current === undefined
+          ? "Icon aus der Icon-Bibliothek einfügen"
+          : "Icon ersetzen: das gewählte Icon durch ein anderes aus der Icon-Bibliothek"
+      }
+      icon={current === undefined ? Shapes : Replace}
+      disabled={disabled}
+      testId="illustration-icon-insert"
+    >
+      {(close) => (
+        <IconPicker
+          replacing={current?.icon}
+          onPick={(id) => {
+            if (current === undefined) actions.insertIcon(id);
+            else actions.swapIcon(id);
+            close();
+          }}
+        />
+      )}
+    </ToolMenu>
+  );
+}
+
+interface LockButtonsProps {
+  api: ExcalidrawImperativeAPI | null;
+  lock: LockState;
+  userLocked: number;
+}
+
+/** Sperren der Auswahl und „Alle entsperren“, je ein Undo-Schritt. */
+function LockButtons({ api, lock, userLocked }: LockButtonsProps): ReactElement {
+  const off = api === null;
   const toggleLock = (): void => {
     if (api === null) return;
     applyScene(api, lockedScene(sceneOf(api), api.getAppState().selectedElementIds, !lock.locked));
   };
-
   const unlockAll = (): void => {
     if (api === null) return;
     const result = unlockAllScene(sceneOf(api));
     applyScene(api, result.elements, { selectedElementIds: result.selectedElementIds });
   };
-
   return (
-    <ToolbarGroup label="Einfügen">
-      <ToolMenu
-        label={current === undefined ? "Icon einfügen" : "Icon ersetzen"}
-        title={
-          current === undefined
-            ? "Icon aus der Icon-Bibliothek einfügen"
-            : "Icon ersetzen: das gewählte Icon durch ein anderes aus der Icon-Bibliothek"
-        }
-        icon={current === undefined ? Shapes : Replace}
-        disabled={off}
-        testId="illustration-icon-insert"
-      >
-        {(close) => (
-          <IconPicker
-            replacing={current?.icon}
-            onPick={(id) => {
-              if (current === undefined) insertIcon(id);
-              else swapIcon(id);
-              close();
-            }}
-          />
-        )}
-      </ToolMenu>
-      <ToolButton
-        label="Gruppieren"
-        title="Gruppieren (Strg+G)"
-        icon={Group}
-        pressed={groups.grouped}
-        disabled={off || !groups.canGroup}
-        onClick={() => api !== null && group(api)}
-      />
-      <ToolButton
-        label="Gruppe lösen"
-        title="Gruppe lösen (Strg+Umschalt+G)"
-        icon={Ungroup}
-        disabled={off || !groups.canUngroup}
-        onClick={() => api !== null && ungroup(api)}
-      />
+    <>
       <ToolButton
         label="Sperren"
         title={
@@ -256,9 +262,43 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
         label="Alle entsperren"
         title="Alle gesperrten Elemente entsperren und wählen"
         icon={LockKeyholeOpen}
-        disabled={off || lock.available || extras.userLocked === 0}
+        disabled={off || lock.available || userLocked === 0}
         onClick={unlockAll}
       />
+    </>
+  );
+}
+
+export function ToolbarInsert(props: ToolbarGroupProps): ReactElement {
+  const { api, state, config } = props;
+  const extras = useSceneExtras(api);
+  const off = api === null;
+  const selected = asGroupable(state.selected);
+  const groups = groupStateOf(selected, extras.selectedGroupIds);
+  /** Genau ein gewähltes Icon: die Wahl im Icon Explorer ersetzt es. */
+  const target = replaceableIcon(config, state.selectedIds);
+  const targetContent = target === undefined ? undefined : config.elements[target];
+  const current = targetContent?.type === "icon" ? targetContent : undefined;
+
+  return (
+    <ToolbarGroup label="Einfügen">
+      <IconMenu disabled={off} current={current} actions={iconActions(props, target, current)} />
+      <ToolButton
+        label="Gruppieren"
+        title="Gruppieren (Strg+G)"
+        icon={Group}
+        pressed={groups.grouped}
+        disabled={off || !groups.canGroup}
+        onClick={() => api !== null && group(api)}
+      />
+      <ToolButton
+        label="Gruppe lösen"
+        title="Gruppe lösen (Strg+Umschalt+G)"
+        icon={Ungroup}
+        disabled={off || !groups.canUngroup}
+        onClick={() => api !== null && ungroup(api)}
+      />
+      <LockButtons api={api} lock={lockStateOf(selected)} userLocked={extras.userLocked} />
     </ToolbarGroup>
   );
 }
