@@ -51,6 +51,7 @@ import {
 import { ExcalidrawCanvas } from "./excalidraw-host";
 import { FitPreview } from "./fit-preview";
 import { useImageSlotPicker } from "./image-slot";
+import { selectWhenInScene } from "./insert-ops";
 import { SettingsPanel } from "./settings-panel";
 import { EditorToolbar } from "./toolbar";
 
@@ -98,10 +99,22 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const shown = hasLayout(value, tab);
 
+  /** Die gezeigte Fläche; die Mediathek hält `insertImage` beim Öffnen fest und liest sie erst beim Einfügen. */
+  const canvas = useRef<ExcalidrawImperativeAPI | null>(null);
+  useLayoutEffect(() => {
+    canvas.current = shown ? api : null;
+  });
+
   const slots = useImageSlotPicker(client, openMedia);
   const { pickImage } = slots;
+  /** Neues Bild in der Mitte des Layouts; danach ist es gewählt, wie ein eingefügtes Icon. */
   const insertImage = useCallback(
-    (media: PickedMedia) => update((current) => addImage(current, tab, media, newElementId())),
+    (media: PickedMedia) => {
+      const id = newElementId();
+      // Vor dem `update` anmelden: der Host spielt das Modell gleich danach in die Szene.
+      if (canvas.current !== null) selectWhenInScene(canvas.current, { id });
+      update((current) => addImage(current, tab, media, id));
+    },
     [update, tab],
   );
   const drop = useMediaDrop({ client, adapter: slots.adapter, onPick: insertImage, disabled: !shown });

@@ -161,6 +161,22 @@ describe("IllustrationEditor", () => {
     expect(added).toMatchObject({ w: 400, h: 200, x: 300, y: 150 });
   });
 
+  it("wählt das eingefügte Bild, sobald es auf der Fläche steht", async () => {
+    const { latest, user } = setup(sampleConfig());
+    const fake = mockCanvas.fake!;
+    act(() => fake.change({ activeTool: { type: "rectangle", locked: false } }));
+    await user.click(screen.getByRole("button", { name: "Bild einfügen" }));
+    act(() => mockOpenMedia.mock.calls[0][0].onSelect(MEDIA));
+    const id = latest().layouts.desktop!.items.at(-1)!.id;
+    expect(fake.appState().selectedElementIds).toEqual({});
+    // Der Host spielt das neue Bild ein: danach ist es gewählt, mit dem Auswahlwerkzeug.
+    const image = { id, type: "image", version: 1, isDeleted: false, locked: false, groupIds: [] };
+    act(() => fake.change({}, [image]));
+    expect(fake.appState().selectedElementIds).toEqual({ [id]: true });
+    expect(fake.appState().activeTool.type).toBe("selection");
+    expect(fake.updateScene).toHaveBeenLastCalledWith(expect.objectContaining({ captureUpdate: "NEVER" }));
+  });
+
   it("färbt die Auswahl über die CI-Farbleiste", async () => {
     const { user } = setup(sampleConfig());
     expect(screen.getByTestId("illustration-stroke-options")).toBeDisabled();
