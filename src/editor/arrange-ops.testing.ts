@@ -79,3 +79,22 @@ export const sceneOf = (config: IllustrationConfig): ArrangeElement[] =>
         ...(element.type === "line" ? { startBinding: null, endBinding: null } : {}),
       }) as unknown as ArrangeElement,
   );
+
+/** Die Tafel, `ids` je mit den Gruppen `groupIds` (innerste zuerst); `locked` sperrt Elemente. */
+export function groupedBoard(groups: Record<string, string[]>, locked: readonly string[] = []): IllustrationConfig {
+  const config = boardConfig();
+  const layout = config.layouts.desktop!;
+  return {
+    ...config,
+    layouts: {
+      desktop: {
+        ...layout,
+        items: layout.items.map((item) => ({
+          ...item,
+          ...(groups[item.id] !== undefined ? { groupIds: groups[item.id] } : {}),
+          ...(locked.includes(item.id) ? { locked: true } : {}),
+        })),
+      },
+    },
+  };
+}

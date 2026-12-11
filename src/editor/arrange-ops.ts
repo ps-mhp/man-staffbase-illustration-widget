@@ -18,67 +18,50 @@
  * neu zurück, die Leiste spielt sie mit einem Undo-Schritt ein. Ändert sich
  * nichts, kommt dieselbe Szene zurück.
  *
- * Die Auswahl zählt elementweise. Beschriftungen in Formen wandern mit ihrer
- * Form, Zeichenfläche und Hintergrundbild bleiben unberührt und ganz unten.
- * Angedockte Verbinder (`startBinding`/`endBinding`, bei Linien nur im
- * Modell) folgen ihren Formen; Excalidraw täte das nur beim Ziehen, und
- * `restoreElements` repariert nur die Verweise, nicht die Punkte.
+ * Die Auswahl zählt in Einheiten: ein Element, oder eine gewählte Gruppe als
+ * Ganzes (`arrange-ops-units.ts`). Gesperrte Elemente bewegen sich nie.
+ * Beschriftungen in Formen wandern mit ihrer Form, Zeichenfläche und
+ * Hintergrundbild bleiben unberührt und ganz unten. Angedockte Verbinder
+ * folgen ihren Formen (`arrange-ops-geometry.ts`).
  */
 
-import { round2 } from "../model/round";
 import { Breakpoint, IllustrationConfig } from "../model/types";
-import { BG_IMAGE_ID, CANVAS_ID, Point, labelIdOf, rotatePoint } from "./scene-from-model";
+import {
+  Bounds,
+  Geometry,
+  applyMoves,
+  boundsOf,
+  centerOf,
+  commonBounds,
+  absolutePoints,
+  linearGeometry,
+  normalized,
+  translateAll,
+} from "./arrange-ops-geometry";
+import {
+  ArrangeElement,
+  ArrangeOptions,
+  Block,
+  ConnectorBindings,
+  PINNED,
+  RANDOM_STAMP,
+  SelectedIds,
+  Unit,
+  blocksOf,
+  isLinear,
+  mergedBlocks,
+  movableOf,
+  stamped,
+  unitsOf,
+} from "./arrange-ops-units";
+import { Point, rotatePoint } from "./scene-from-model";
 
-export interface BoundRef {
-  readonly id: string;
-  readonly type: string;
-}
+export type { ArrangeElement, ArrangeOptions, BoundRef, ConnectorBindings, SelectedIds, Stamp } from "./arrange-ops-units";
+export { RANDOM_STAMP } from "./arrange-ops-units";
+export { DUPLICATE_OFFSET, deleteSelection, duplicateSelection } from "./arrange-ops-duplicate";
+export type { Duplicated } from "./arrange-ops-duplicate";
 
-/** Die Felder eines Excalidraw-Elements, die das Anordnen liest; alle übrigen bleiben erhalten. */
-export interface ArrangeElement {
-  readonly id: string;
-  readonly type: string;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-  /** Radiant, im Uhrzeigersinn um die Mitte. */
-  readonly angle: number;
-  readonly isDeleted: boolean;
-  readonly locked: boolean;
-  readonly version: number;
-  readonly versionNonce: number;
-  readonly containerId?: string | null;
-  readonly boundElements?: readonly BoundRef[] | null;
-  readonly groupIds?: readonly string[];
-  readonly points?: readonly (readonly [number, number])[];
-  readonly startBinding?: { readonly elementId: string } | null;
-  readonly endBinding?: { readonly elementId: string } | null;
-}
-
-export type SelectedIds = Readonly<Record<string, boolean>>;
-
-/** Versionsnummern geänderter Elemente, wie `newElementWith` in Excalidraw. */
-export interface Stamp {
-  nonce: () => number;
-  now: () => number;
-}
-
-/** 31 Bit wie Excalidraws `randomInteger`, nie 0. */
-export const RANDOM_STAMP: Stamp = {
-  nonce: () => Math.floor(Math.random() * 2 ** 31) || 1,
-  now: () => Date.now(),
-};
-
-/** Bindungen von Linien, die nur das Modell kennt (`restoreElements` löscht sie in der Szene). */
-export type ConnectorBindings = ReadonlyMap<string, { start?: string; end?: string }>;
-
-export interface ArrangeOptions {
-  stamp?: Stamp;
-  bindings?: ConnectorBindings;
-}
-
-/** Die Zeichenfläche: Ziel beim Ausrichten eines einzelnen Elements. */
+/** Die Zeichenfläche: Ziel beim Ausrichten einer einzelnen Einheit. */
 export interface Frame {
   x: number;
   y: number;
@@ -91,82 +74,34 @@ export type AlignEdge = "left" | "hcenter" | "right" | "top" | "vcenter" | "bott
 export type Axis = "x" | "y";
 export type Dimension = "width" | "height";
 
-/** Versatz einer Kopie, wie Excalidraws Strg+D. */
-export const DUPLICATE_OFFSET = 10;
-
-const PINNED: ReadonlySet<string> = new Set([CANVAS_ID, BG_IMAGE_ID]);
 const SIZABLE: ReadonlySet<string> = new Set(["rectangle", "ellipse", "diamond", "image", "text"]);
 const QUARTER = Math.PI / 2;
-const FULL = Math.PI * 2;
-
-const isLinear = (element: ArrangeElement): boolean => element.type === "line" || element.type === "arrow";
-const degrees = (radians: number): number => (radians * 180) / Math.PI;
-
-function stamped<E extends ArrangeElement>(element: E, updates: Readonly<Record<string, unknown>>, stamp: Stamp): E {
-  return { ...element, ...updates, version: element.version + 1, versionNonce: stamp.nonce(), updated: stamp.now() };
-}
-
-const byIdOf = <E extends ArrangeElement>(elements: readonly E[]): Map<string, E> =>
-  new Map(elements.map((element) => [element.id, element]));
-
-/** Gebundene Texte je Form. */
-function labelsByContainer<E extends ArrangeElement>(elements: readonly E[]): Map<string, E[]> {
-  const ids = new Set(elements.map((element) => element.id));
-  const labels = new Map<string, E[]>();
-  for (const element of elements) {
-    const container = element.type === "text" ? element.containerId : null;
-    if (container == null || !ids.has(container)) continue;
-    labels.set(container, [...(labels.get(container) ?? []), element]);
-  }
-  return labels;
-}
 
 /**
- * Was die Auswahl bewegt, in Ebenenreihenfolge: gewählte Elemente,
- * Beschriftungen als ihre Form; nie Gesperrtes, Gelöschtes, Fläche oder
- * Hintergrundbild.
+ * Die Elemente, die die Auswahl bewegt, in Ebenenreihenfolge: gewählte
+ * Elemente und alle freien Mitglieder gewählter Gruppen; Beschriftungen als
+ * ihre Form; nie Gesperrtes, Gelöschtes, Fläche oder Hintergrundbild.
  */
-export function arrangeUnits(elements: readonly ArrangeElement[], selectedIds: SelectedIds): string[] {
-  const byId = byIdOf(elements);
-  const chosen = new Set<string>();
-  for (const element of elements) {
-    if (selectedIds[element.id] !== true || element.isDeleted) continue;
-    const container = element.type === "text" && element.containerId != null ? byId.get(element.containerId) : undefined;
-    const unit = container !== undefined && !container.isDeleted ? container : element;
-    if (!unit.locked && !PINNED.has(unit.id)) chosen.add(unit.id);
-  }
-  return elements.filter((element) => chosen.has(element.id)).map((element) => element.id);
+export function arrangeUnits(elements: readonly ArrangeElement[], selectedIds: SelectedIds, groups?: SelectedIds): string[] {
+  return movableOf(elements, unitsOf(elements, selectedIds, groups)).map((element) => element.id);
 }
 
-const unitElements = <E extends ArrangeElement>(elements: readonly E[], selectedIds: SelectedIds): E[] => {
-  const units = new Set(arrangeUnits(elements, selectedIds));
-  return elements.filter((element) => units.has(element.id));
-};
+/** Einheiten mit mindestens einem beweglichen Mitglied. */
+const movingUnits = <E extends ArrangeElement>(elements: readonly E[], selectedIds: SelectedIds, groups?: SelectedIds): Unit<E>[] =>
+  unitsOf(elements, selectedIds, groups).filter((unit) => unit.movable.length > 0);
+
+const unitBounds = <E extends ArrangeElement>(unit: Unit<E>): Bounds => commonBounds(unit.movable.map(boundsOf));
 
 // ---------------------------------------------------------------- Ebenen
 
-interface Block<E> {
-  head: E;
-  members: E[];
-}
-
-/** Elemente mit ihren Beschriftungen direkt dahinter, in Ebenenreihenfolge. */
-function blocksOf<E extends ArrangeElement>(elements: readonly E[]): Block<E>[] {
-  const labels = labelsByContainer(elements);
-  const attached = new Set([...labels.values()].flat().map((label) => label.id));
-  return elements
-    .filter((element) => !attached.has(element.id))
-    .map((head) => ({ head, members: [head, ...(labels.get(head.id) ?? [])] }));
-}
-
-function movedBlocks<E extends ArrangeElement>(blocks: Block<E>[], chosen: ReadonlySet<string>, move: LayerMove): Block<E>[] {
-  const isChosen = (block: Block<E>): boolean => chosen.has(block.head.id);
+function movedBlocks<E>(blocks: Block<E>[], chosen: ReadonlySet<string>, move: LayerMove): Block<E>[] {
+  const isChosen = (block: Block<E>): boolean => chosen.has(block.key);
   if (move === "front") return [...blocks.filter((block) => !isChosen(block)), ...blocks.filter(isChosen)];
   if (move === "back") return [...blocks.filter(isChosen), ...blocks.filter((block) => !isChosen(block))];
-  const passes = (block: Block<E>): boolean => !isChosen(block) && !block.head.isDeleted;
+  const passes = (block: Block<E>): boolean => !isChosen(block) && block.visible;
   const order = [...blocks];
   if (move === "forward") {
-    // Von oben nach unten: jedes gewählte Element springt über das nächste sichtbare nicht gewählte.
+    // Von oben nach unten: jede gewählte Einheit springt über die nächste sichtbare nicht gewählte.
     for (let index = order.length - 1; index >= 0; index--) {
       if (!isChosen(order[index]!)) continue;
       const target = order.findIndex((block, at) => at > index && passes(block));
@@ -182,228 +117,44 @@ function movedBlocks<E extends ArrangeElement>(blocks: Block<E>[], chosen: Reado
   return order;
 }
 
-/** Ebene der Auswahl ändern; Fläche und Hintergrundbild bleiben ganz unten. */
+/**
+ * Schlüssel der Ebenen-Blöcke: gewählte Einheiten, sonst die äußerste Gruppe
+ * (so springt man über eine fremde Gruppe als Ganzes). Gruppen, in denen
+ * Gewähltes liegt (eine bearbeitete Gruppe), zerfallen in ihre Elemente.
+ */
+function layerKeys<E extends ArrangeElement>(units: readonly Unit<E>[]): (block: Block<E>) => string {
+  const unitOf = new Map(units.flatMap((unit) => unit.members.map((member): [string, string] => [member.id, unit.key])));
+  const around = new Set(units.flatMap((unit) => unit.members.flatMap((member) => member.groupIds ?? [])));
+  return (block) => {
+    const own = unitOf.get(block.key);
+    if (own !== undefined) return own;
+    const outer = block.members[0]?.groupIds?.at(-1);
+    return outer !== undefined && !around.has(outer) ? `group:${outer}` : block.key;
+  };
+}
+
+/** Ebene der Auswahl ändern; Gruppen bleiben zusammen, Fläche und Hintergrundbild ganz unten. */
 export function reorderSelection<E extends ArrangeElement>(
   elements: readonly E[],
   selectedIds: SelectedIds,
   move: LayerMove,
-  { stamp = RANDOM_STAMP }: ArrangeOptions = {},
+  { stamp = RANDOM_STAMP, groups }: ArrangeOptions = {},
 ): readonly E[] {
-  const chosen = new Set(arrangeUnits(elements, selectedIds));
-  if (chosen.size === 0) return elements;
+  const units = unitsOf(elements, selectedIds, groups);
+  if (units.length === 0) return elements;
   const blocks = blocksOf(elements);
-  const pinned = blocks.filter((block) => PINNED.has(block.head.id));
-  const movable = blocks.filter((block) => !PINNED.has(block.head.id));
-  const ordered = [...pinned, ...movedBlocks(movable, chosen, move)].flatMap((block) => block.members);
+  const pinned = blocks.filter((block) => PINNED.has(block.key));
+  const merged = mergedBlocks(
+    blocks.filter((block) => !PINNED.has(block.key)),
+    layerKeys(units),
+  );
+  const chosen = new Set(units.map((unit) => unit.key));
+  const moved = movedBlocks(merged, chosen, move);
+  const ordered = [...pinned, ...moved].flatMap((block) => block.members);
   if (ordered.every((element, index) => element === elements[index])) return elements;
   // Excalidraw vergibt die Ebenen-Indizes beim Einspielen neu (`syncInvalidIndices`).
-  return ordered.map((element) =>
-    chosen.has(element.id) || (element.containerId != null && chosen.has(element.containerId))
-      ? stamped(element, {}, stamp)
-      : element,
-  );
-}
-
-// ---------------------------------------------------------------- Geometrie
-
-interface Bounds {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  angle: number;
-}
-
-/** Was eine Änderung an einem Element setzt; Linien bekommen neue Punkte statt eines Winkels. */
-interface Geometry {
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  angle?: number;
-  points?: Point[];
-}
-
-const boxOf = (element: ArrangeElement): Box => ({
-  x: element.x,
-  y: element.y,
-  width: element.width,
-  height: element.height,
-  angle: element.angle,
-});
-
-const middle = (box: Box): Point => [box.x + box.width / 2, box.y + box.height / 2];
-
-/** Excalidraw dreht Linien um die Mitte ihrer Punkte. */
-function centerOf(element: ArrangeElement): Point {
-  if (!isLinear(element)) return middle(boxOf(element));
-  const local = element.points ?? [[0, 0]];
-  const xs = local.map((point) => point[0]);
-  const ys = local.map((point) => point[1]);
-  return [element.x + (Math.min(...xs) + Math.max(...xs)) / 2, element.y + (Math.min(...ys) + Math.max(...ys)) / 2];
-}
-
-function absolutePoints(element: ArrangeElement): Point[] {
-  const center = centerOf(element);
-  return (element.points ?? [[0, 0]]).map(([px, py]) =>
-    rotatePoint([element.x + px, element.y + py], center, degrees(element.angle)),
-  );
-}
-
-function boundsOfPoints(points: readonly Point[]): Bounds {
-  const xs = points.map((point) => point[0]);
-  const ys = points.map((point) => point[1]);
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-}
-
-/** Die sichtbare Box, auch gedreht. */
-function boundsOf(element: ArrangeElement): Bounds {
-  if (isLinear(element)) return boundsOfPoints(absolutePoints(element));
-  const { x, y, width, height, angle } = element;
-  const center = centerOf(element);
-  const corners: Point[] = [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
-  return boundsOfPoints(corners.map((corner) => rotatePoint(corner, center, degrees(angle))));
-}
-
-const commonBounds = (all: readonly Bounds[]): Bounds => ({
-  minX: Math.min(...all.map((bounds) => bounds.minX)),
-  minY: Math.min(...all.map((bounds) => bounds.minY)),
-  maxX: Math.max(...all.map((bounds) => bounds.maxX)),
-  maxY: Math.max(...all.map((bounds) => bounds.maxY)),
-});
-
-/** Ein Punkt, der an `before` hängt, dorthin, wo er an `after` hängt (Lage, Größe, Drehung). */
-function carried(point: Point, before: Box, after: Box): Point {
-  const [lx, ly] = rotatePoint(point, middle(before), -degrees(before.angle));
-  const u = before.width === 0 ? 0.5 : (lx - before.x) / before.width;
-  const v = before.height === 0 ? 0.5 : (ly - before.y) / before.height;
-  return rotatePoint([after.x + u * after.width, after.y + v * after.height], middle(after), degrees(after.angle));
-}
-
-/** Absolute Punkte als Linie ohne Winkel, wie `modelFromScene` sie liest. */
-function linearGeometry(points: readonly Point[]): Geometry {
-  const [x0, y0] = points[0] ?? [0, 0];
-  const local = points.map(([x, y]): Point => [round2(x - x0), round2(y - y0)]);
-  const bounds = boundsOfPoints(local);
-  return {
-    x: round2(x0),
-    y: round2(y0),
-    width: round2(bounds.maxX - bounds.minX),
-    height: round2(bounds.maxY - bounds.minY),
-    angle: 0,
-    points: local,
-  };
-}
-
-const normalized = (angle: number): number => {
-  const turned = ((angle % FULL) + FULL) % FULL;
-  return Math.abs(turned - FULL) < 1e-9 || Math.abs(turned) < 1e-9 ? 0 : turned;
-};
-
-function rounded(geometry: Geometry): Geometry {
-  const result: Geometry = { ...geometry };
-  for (const key of ["x", "y", "width", "height"] as const) {
-    const value = geometry[key];
-    if (value !== undefined) result[key] = round2(value);
-  }
-  return result;
-}
-
-interface Carry {
-  before: Box;
-  after: Box;
-}
-
-/** Verschiebung, wenn nur die Lage sich ändert; sonst `undefined`. */
-function shiftOf({ before, after }: Carry): Point | undefined {
-  if (before.width !== after.width || before.height !== after.height || before.angle !== after.angle) return undefined;
-  return [after.x - before.x, after.y - before.y];
-}
-
-/** Ein Verbinder folgt seinen Formen: als Ganzes, wenn beide gleich weit wandern, sonst mit seinen Enden. */
-function followedConnector(element: ArrangeElement, start: Carry | undefined, end: Carry | undefined): Geometry {
-  const points = absolutePoints(element);
-  const startShift = start !== undefined ? shiftOf(start) : undefined;
-  const endShift = end !== undefined ? shiftOf(end) : undefined;
-  if (startShift !== undefined && endShift !== undefined && startShift.every((value, axis) => value === endShift[axis])) {
-    return linearGeometry(points.map(([x, y]): Point => [x + startShift[0], y + startShift[1]]));
-  }
-  const last = points.length - 1;
-  return linearGeometry(
-    points.map((point, index) => {
-      if (index === 0 && start !== undefined) return carried(point, start.before, start.after);
-      if (index === last && end !== undefined) return carried(point, end.before, end.after);
-      return point;
-    }),
-  );
-}
-
-/** Beschriftungen und angedockte Verbinder, die den geänderten Formen folgen. */
-function followers<E extends ArrangeElement>(
-  elements: readonly E[],
-  moves: ReadonlyMap<string, Geometry>,
-  bindings: ConnectorBindings | undefined,
-): Map<string, Geometry> {
-  const carries = new Map<string, Carry>();
-  for (const element of elements) {
-    const move = moves.get(element.id);
-    if (move === undefined || isLinear(element)) continue;
-    carries.set(element.id, { before: boxOf(element), after: { ...boxOf(element), ...move } });
-  }
-  const follow = new Map<string, Geometry>();
-  for (const element of elements) {
-    if (element.isDeleted || moves.has(element.id)) continue;
-    const label = element.type === "text" && element.containerId != null ? carries.get(element.containerId) : undefined;
-    if (label !== undefined) {
-      const [cx, cy] = carried(centerOf(element), label.before, label.after);
-      follow.set(element.id, { x: cx - element.width / 2, y: cy - element.height / 2, angle: label.after.angle });
-      continue;
-    }
-    if (!isLinear(element)) continue;
-    const model = bindings?.get(element.id);
-    const startId = element.startBinding?.elementId ?? model?.start;
-    const endId = element.endBinding?.elementId ?? model?.end;
-    const start = startId !== undefined ? carries.get(startId) : undefined;
-    const end = endId !== undefined ? carries.get(endId) : undefined;
-    if (start !== undefined || end !== undefined) follow.set(element.id, followedConnector(element, start, end));
-  }
-  return follow;
-}
-
-/** Setzt `moves` samt Folgen und zählt die geänderten Elemente hoch. */
-function applyMoves<E extends ArrangeElement>(
-  elements: readonly E[],
-  moves: ReadonlyMap<string, Geometry>,
-  { stamp = RANDOM_STAMP, bindings }: ArrangeOptions,
-): readonly E[] {
-  if (moves.size === 0) return elements;
-  const all = new Map([...followers(elements, moves, bindings), ...moves]);
-  return elements.map((element) => {
-    const geometry = all.get(element.id);
-    return geometry === undefined ? element : stamped(element, { ...rounded(geometry) }, stamp);
-  });
-}
-
-const moved = (dx: number, dy: number): boolean => round2(dx) !== 0 || round2(dy) !== 0;
-
-function translateAll<E extends ArrangeElement>(
-  elements: readonly E[],
-  shifts: ReadonlyMap<string, Point>,
-  options: ArrangeOptions,
-): readonly E[] {
-  const moves = new Map<string, Geometry>();
-  for (const element of elements) {
-    const shift = shifts.get(element.id);
-    if (shift !== undefined && moved(...shift)) moves.set(element.id, { x: element.x + shift[0], y: element.y + shift[1] });
-  }
-  return applyMoves(elements, moves, options);
+  const bumped = new Set(moved.filter((block) => chosen.has(block.key)).flatMap((block) => block.members));
+  return ordered.map((element) => (bumped.has(element) ? stamped(element, {}, stamp) : element));
 }
 
 // ---------------------------------------------------------------- Ausrichten, Verteilen
@@ -432,7 +183,19 @@ const frameBounds = (frame: Frame): Bounds => ({
   maxY: frame.y + frame.height,
 });
 
-/** Ausrichten an der gemeinsamen Box der Auswahl; ein einzelnes Element an der Zeichenfläche `frame`. */
+/** Jedes bewegliche Mitglied einer Einheit um die Verschiebung seiner Einheit. */
+const memberShifts = <E extends ArrangeElement>(units: readonly Unit<E>[], shiftOf: (unit: Unit<E>, index: number) => Point): Map<string, Point> =>
+  new Map(
+    units.flatMap((unit, index) => {
+      const shift = shiftOf(unit, index);
+      return unit.movable.map((member): [string, Point] => [member.id, shift]);
+    }),
+  );
+
+/**
+ * Ausrichten an der gemeinsamen Box der Auswahl (eine Gruppe mit der Box
+ * ihrer Mitglieder); eine einzelne Einheit an der Zeichenfläche `frame`.
+ */
 export function alignSelection<E extends ArrangeElement>(
   elements: readonly E[],
   selectedIds: SelectedIds,
@@ -440,15 +203,15 @@ export function alignSelection<E extends ArrangeElement>(
   frame: Frame | undefined,
   options: ArrangeOptions = {},
 ): readonly E[] {
-  const units = unitElements(elements, selectedIds);
+  const units = movingUnits(elements, selectedIds, options.groups);
   if (units.length === 0 || (units.length === 1 && frame === undefined)) return elements;
-  const target = units.length === 1 ? frameBounds(frame!) : commonBounds(units.map(boundsOf));
-  const shifts = new Map(units.map((unit) => [unit.id, alignShift(boundsOf(unit), target, edge)]));
-  return translateAll(elements, shifts, options);
+  const bounds = units.map(unitBounds);
+  const target = units.length === 1 ? frameBounds(frame!) : commonBounds(bounds);
+  return translateAll(elements, memberShifts(units, (_, index) => alignShift(bounds[index]!, target, edge)), options);
 }
 
 interface Span {
-  id: string;
+  index: number;
   min: number;
   size: number;
   mid: number;
@@ -473,39 +236,44 @@ function distributedStarts(spans: readonly Span[]): number[] {
   });
 }
 
-/** Ab drei Elementen gleiche Abstände, waagerecht (`x`) oder senkrecht (`y`). */
+/** Ab drei Einheiten gleiche Abstände, waagerecht (`x`) oder senkrecht (`y`). */
 export function distributeSelection<E extends ArrangeElement>(
   elements: readonly E[],
   selectedIds: SelectedIds,
   axis: Axis,
   options: ArrangeOptions = {},
 ): readonly E[] {
-  const units = unitElements(elements, selectedIds);
+  const units = movingUnits(elements, selectedIds, options.groups);
   if (units.length < 3) return elements;
   const spans = units
-    .map((unit): Span => {
-      const bounds = boundsOf(unit);
+    .map((unit, index): Span => {
+      const bounds = unitBounds(unit);
       const min = axis === "x" ? bounds.minX : bounds.minY;
       const size = (axis === "x" ? bounds.maxX : bounds.maxY) - min;
-      return { id: unit.id, min, size, mid: min + size / 2 };
+      return { index, min, size, mid: min + size / 2 };
     })
     .sort((a, b) => a.mid - b.mid);
   const starts = distributedStarts(spans);
-  const shifts = new Map(
-    spans.map((span, index): [string, Point] => {
-      const delta = starts[index]! - span.min;
-      return [span.id, axis === "x" ? [delta, 0] : [0, delta]];
-    }),
-  );
+  const delta = new Map(spans.map((span, order) => [span.index, starts[order]! - span.min]));
+  const shifts = memberShifts(units, (_, index) => {
+    const value = delta.get(index)!;
+    return axis === "x" ? [value, 0] : [0, value];
+  });
   return translateAll(elements, shifts, options);
 }
 
 // ---------------------------------------------------------------- Größe, Drehen
 
+/** Einzelne Formen, Bilder und Texte; Gruppen und Linien ändern ihre Größe nicht. */
+const sizableOf = <E extends ArrangeElement>(units: readonly Unit<E>[]): E[] =>
+  units.filter((unit) => unit.groupId === undefined && SIZABLE.has(unit.members[0]!.type)).flatMap((unit) => unit.movable);
+
 /**
- * Gleiche Breite oder Höhe für Formen, Bilder und Texte: alle bekommen das
- * Maß des größten gewählten Elements (die Reihenfolge des Anklickens kennt
- * Excalidraw nicht). Die linke obere Ecke bleibt; Linien bleiben, wie sie sind.
+ * Gleiche Breite oder Höhe für einzelne Formen, Bilder und Texte: alle
+ * bekommen das Maß des größten gewählten Elements (die Reihenfolge des
+ * Anklickens kennt Excalidraw nicht). Die linke obere Ecke bleibt. Gruppen
+ * und Linien bleiben, wie sie sind: eine Gruppe zu strecken verzerrte ihre
+ * Texte und Linien.
  */
 export function matchSizeSelection<E extends ArrangeElement>(
   elements: readonly E[],
@@ -513,154 +281,44 @@ export function matchSizeSelection<E extends ArrangeElement>(
   dimension: Dimension,
   options: ArrangeOptions = {},
 ): readonly E[] {
-  const units = unitElements(elements, selectedIds).filter((unit) => SIZABLE.has(unit.type));
-  if (units.length < 2) return elements;
-  const size = Math.max(...units.map((unit) => unit[dimension]));
+  const sizable = sizableOf(movingUnits(elements, selectedIds, options.groups));
+  if (sizable.length < 2) return elements;
+  const size = Math.max(...sizable.map((element) => element[dimension]));
   const moves = new Map<string, Geometry>(
-    units.filter((unit) => round2(unit[dimension]) !== round2(size)).map((unit) => [unit.id, { [dimension]: size }]),
+    sizable
+      .filter((element) => Math.round(element[dimension] * 100) !== Math.round(size * 100))
+      .map((element) => [element.id, { [dimension]: size }]),
   );
   return applyMoves(elements, moves, options);
 }
 
 /**
- * Um 90° im Uhrzeigersinn: ein Element um seine Mitte, mehrere gemeinsam um
- * die Mitte der Auswahl. Linien und Pfeile drehen in ihre Punkte.
+ * Um 90° im Uhrzeigersinn: ein Element um seine Mitte, eine Gruppe oder
+ * mehrere Einheiten gemeinsam um die Mitte ihrer Box. Linien und Pfeile
+ * drehen in ihre Punkte.
  */
 export function rotateSelection<E extends ArrangeElement>(
   elements: readonly E[],
   selectedIds: SelectedIds,
   options: ArrangeOptions = {},
 ): readonly E[] {
-  const units = unitElements(elements, selectedIds);
-  if (units.length === 0) return elements;
-  const all = commonBounds(units.map(boundsOf));
-  const pivot: Point = units.length === 1 ? centerOf(units[0]!) : [(all.minX + all.maxX) / 2, (all.minY + all.maxY) / 2];
+  const units = movingUnits(elements, selectedIds, options.groups);
+  const movers = units.flatMap((unit) => unit.movable);
+  if (movers.length === 0) return elements;
+  const all = commonBounds(movers.map(boundsOf));
+  const single = units.length === 1 && units[0]!.groupId === undefined;
+  const pivot: Point = single ? centerOf(movers[0]!) : [(all.minX + all.maxX) / 2, (all.minY + all.maxY) / 2];
   const moves = new Map<string, Geometry>();
-  for (const unit of units) {
-    if (isLinear(unit)) {
-      moves.set(unit.id, linearGeometry(absolutePoints(unit).map((point) => rotatePoint(point, pivot, 90))));
+  for (const mover of movers) {
+    if (isLinear(mover)) {
+      moves.set(mover.id, linearGeometry(absolutePoints(mover).map((point) => rotatePoint(point, pivot, 90))));
       continue;
     }
-    const center = centerOf(unit);
+    const center = centerOf(mover);
     const [cx, cy] = rotatePoint(center, pivot, 90);
-    moves.set(unit.id, { x: unit.x + cx - center[0], y: unit.y + cy - center[1], angle: normalized(unit.angle + QUARTER) });
+    moves.set(mover.id, { x: mover.x + cx - center[0], y: mover.y + cy - center[1], angle: normalized(mover.angle + QUARTER) });
   }
   return applyMoves(elements, moves, options);
-}
-
-// ---------------------------------------------------------------- Duplizieren, Löschen
-
-export interface Duplicated<E> {
-  elements: readonly E[];
-  /** Die Kopien, für Excalidraws `selectedElementIds`. */
-  selectedIds: Record<string, true>;
-}
-
-/** Neue IDs für die Kopien: Einheiten, ihre Beschriftungen und Gruppen. */
-function copyIds<E extends ArrangeElement>(
-  units: readonly string[],
-  labels: ReadonlyMap<string, E[]>,
-  newId: () => string,
-): Map<string, string> {
-  const ids = new Map<string, string>();
-  for (const unit of units) {
-    const copy = newId();
-    ids.set(unit, copy);
-    for (const label of labels.get(unit) ?? []) ids.set(label.id, labelIdOf(copy));
-  }
-  return ids;
-}
-
-/** Verweis auf ein mitkopiertes Element, sonst keiner. */
-function rebound<B extends { readonly elementId: string }>(value: B | null | undefined, ids: ReadonlyMap<string, string>): B | null {
-  const target = value != null ? ids.get(value.elementId) : undefined;
-  return value != null && target !== undefined ? { ...value, elementId: target } : null;
-}
-
-function reboundElements(bound: readonly BoundRef[], ids: ReadonlyMap<string, string>): BoundRef[] | null {
-  const kept = bound.flatMap((ref) => {
-    const target = ids.get(ref.id);
-    return target === undefined ? [] : [{ ...ref, id: target }];
-  });
-  return kept.length > 0 ? kept : null;
-}
-
-/** Kopiert Elemente per Spread mit den IDs aus `ids`; Gruppen bekommen je Aufruf einheitlich neue IDs. */
-function copier<E extends ArrangeElement>(
-  ids: ReadonlyMap<string, string>,
-  newId: () => string,
-  stamp: Stamp,
-): (element: E) => E {
-  const groups = new Map<string, string>();
-  const groupOf = (group: string): string => {
-    const known = groups.get(group) ?? newId();
-    groups.set(group, known);
-    return known;
-  };
-  return (element) => ({
-    ...element,
-    id: ids.get(element.id),
-    x: round2(element.x + DUPLICATE_OFFSET),
-    y: round2(element.y + DUPLICATE_OFFSET),
-    version: 1,
-    versionNonce: stamp.nonce(),
-    updated: stamp.now(),
-    ...(element.groupIds !== undefined ? { groupIds: element.groupIds.map(groupOf) } : {}),
-    ...(element.containerId != null ? { containerId: ids.get(element.containerId) ?? null } : {}),
-    ...(element.boundElements != null ? { boundElements: reboundElements(element.boundElements, ids) } : {}),
-    ...("startBinding" in element ? { startBinding: rebound(element.startBinding, ids) } : {}),
-    ...("endBinding" in element ? { endBinding: rebound(element.endBinding, ids) } : {}),
-  });
-}
-
-/**
- * Dupliziert die Auswahl wie Strg+D: um `DUPLICATE_OFFSET` versetzt, mit
- * neuen IDs, jede Kopie direkt über ihrem Original. Alle Felder kommen per
- * Spread mit; Gruppen bekommen neue IDs, Bindungen zeigen auf mitkopierte
- * Elemente oder auf nichts. `null`, wenn nichts zu kopieren ist.
- */
-export function duplicateSelection<E extends ArrangeElement>(
-  elements: readonly E[],
-  selectedIds: SelectedIds,
-  newId: () => string,
-  { stamp = RANDOM_STAMP }: ArrangeOptions = {},
-): Duplicated<E> | null {
-  const units = arrangeUnits(elements, selectedIds);
-  if (units.length === 0) return null;
-  const labels = labelsByContainer(elements.filter((element) => !element.isDeleted));
-  const ids = copyIds(units, labels, newId);
-  const copyOf = copier<E>(ids, newId, stamp);
-  const chosen = new Set(units);
-  const next = blocksOf(elements).flatMap((block) =>
-    chosen.has(block.head.id)
-      ? [...block.members, ...block.members.filter((member) => !member.isDeleted).map(copyOf)]
-      : block.members,
-  );
-  return { elements: next, selectedIds: Object.fromEntries(units.map((unit): [string, true] => [ids.get(unit)!, true])) };
-}
-
-/** Löscht die Auswahl samt Beschriftungen und löst Bindungen daran, wie Excalidraws Entf. */
-export function deleteSelection<E extends ArrangeElement>(
-  elements: readonly E[],
-  selectedIds: SelectedIds,
-  { stamp = RANDOM_STAMP }: ArrangeOptions = {},
-): readonly E[] {
-  const units = arrangeUnits(elements, selectedIds);
-  if (units.length === 0) return elements;
-  const removed = new Set(units);
-  for (const label of units.flatMap((unit) => labelsByContainer(elements).get(unit) ?? [])) removed.add(label.id);
-  return elements.map((element) => {
-    if (removed.has(element.id)) return element.isDeleted ? element : stamped(element, { isDeleted: true }, stamp);
-    if (element.isDeleted) return element;
-    const updates: Record<string, unknown> = {};
-    if (element.startBinding != null && removed.has(element.startBinding.elementId)) updates.startBinding = null;
-    if (element.endBinding != null && removed.has(element.endBinding.elementId)) updates.endBinding = null;
-    if (element.boundElements?.some((bound) => removed.has(bound.id))) {
-      const kept = element.boundElements.filter((bound) => !removed.has(bound.id));
-      updates.boundElements = kept.length > 0 ? kept : null;
-    }
-    return Object.keys(updates).length > 0 ? stamped(element, updates, stamp) : element;
-  });
 }
 
 // ---------------------------------------------------------------- Leiste
@@ -679,17 +337,19 @@ export interface ArrangeAvailability {
 }
 
 /** Ohne Zufall: für Proben, deren Ergebnis niemand einspielt. */
-const PROBE: ArrangeOptions = { stamp: { nonce: () => 1, now: () => 0 } };
+const PROBE = { nonce: () => 1, now: () => 0 };
 
 /** Was zur Auswahl passt; die Leiste sperrt den Rest. */
 export function arrangeAvailability(
   elements: readonly ArrangeElement[],
   selectedIds: SelectedIds,
   frame: Frame | undefined,
+  groups?: SelectedIds,
 ): ArrangeAvailability {
-  const units = unitElements(elements, selectedIds);
+  const units = movingUnits(elements, selectedIds, groups);
   const count = units.length;
-  const layer = (move: LayerMove): boolean => count > 0 && reorderSelection(elements, selectedIds, move, PROBE) !== elements;
+  const layer = (move: LayerMove): boolean =>
+    count > 0 && reorderSelection(elements, selectedIds, move, { stamp: PROBE, groups }) !== elements;
   return {
     front: layer("front"),
     forward: layer("forward"),
@@ -697,7 +357,7 @@ export function arrangeAvailability(
     back: layer("back"),
     align: count >= 2 || (count === 1 && frame !== undefined),
     distribute: count >= 3,
-    size: units.filter((unit) => SIZABLE.has(unit.type)).length >= 2,
+    size: sizableOf(units).length >= 2,
     rotate: count > 0,
     duplicate: count > 0,
     remove: count > 0,

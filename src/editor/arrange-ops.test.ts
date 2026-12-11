@@ -28,7 +28,7 @@ import {
   rotateSelection,
 } from "./arrange-ops";
 import { SceneInput, modelFromScene } from "./model-from-scene";
-import { boardConfig, sceneOf } from "./arrange-ops.testing";
+import { boardConfig, groupedBoard, sceneOf } from "./arrange-ops.testing";
 import { BG_IMAGE_ID, CANVAS_ID, labelIdOf } from "./scene-from-model";
 
 const STAMP: Stamp = { nonce: () => 7, now: () => 1 };
@@ -400,5 +400,108 @@ describe("lineBindings / canvasFrame", () => {
     expect(lineBindings(config, "mobile").size).toBe(0);
     expect(canvasFrame(config, "desktop")).toEqual({ x: 0, y: 0, width: 1000, height: 500 });
     expect(canvasFrame(config, "mobile")).toBeUndefined();
+  });
+});
+
+describe("Gruppen als Einheit", () => {
+  /** a und c bilden die Gruppe g: Box 100–480 × 100–140. */
+  const config = groupedBoard({ a: ["g"], c: ["g"] });
+  const scene = sceneOf(config);
+  const frame = canvasFrame(config, "desktop");
+  const G = { g: true };
+
+  it("zählt eine gewählte Gruppe als ein Element", () => {
+    expect(arrangeUnits(scene, select("a", "c"), G)).toEqual(["a", "c"]);
+    expect(arrangeAvailability(scene, select("a", "c"), frame, G)).toMatchObject({
+      align: true, distribute: false, size: false, rotate: true,
+    });
+    expect(arrangeAvailability(scene, select("a", "c", "b", "d"), frame, G)).toMatchObject({ distribute: true, size: true });
+    expect(arrangeAvailability(scene, select("a", "c", "b"), frame, G).size).toBe(false);
+  });
+
+  it("richtet eine Gruppe allein an der Zeichenfläche aus und verschiebt ihre Mitglieder gemeinsam", () => {
+    const next = alignSelection(scene, select("a", "c"), "left", frame, { stamp: STAMP, groups: G });
+    expect([byId(next, "a").x, byId(next, "c").x]).toEqual([0, 300]);
+    // Der Pfeil zwischen zwei Mitgliedern wandert als Ganzes mit.
+    expect(byId(next, "link")).toMatchObject({ x: 50, points: [[0, 0], [250, 0]] });
+    expect(itemOf(modelOf(config, next), "c")).toMatchObject({ x: 300, groupIds: ["g"] });
+  });
+
+  it("erkennt eine ganz gewählte Gruppe auch ohne Excalidraws selectedGroupIds", () => {
+    const next = alignSelection(scene, select("a", "c"), "left", frame, { stamp: STAMP });
+    expect([byId(next, "a").x, byId(next, "c").x]).toEqual([0, 300]);
+    // In einer bearbeiteten Gruppe (keine Gruppe gewählt) zählen die Elemente einzeln.
+    const inside = alignSelection(scene, select("a", "c"), "left", frame, { stamp: STAMP, groups: {} });
+    expect([byId(inside, "a").x, byId(inside, "c").x]).toEqual([100, 100]);
+  });
+
+  it("richtet andere Elemente an der Box der Gruppe aus", () => {
+    const right = alignSelection(scene, select("a", "c", "b"), "right", frame, { stamp: STAMP, groups: G });
+    expect([byId(right, "a").x, byId(right, "c").x, byId(right, "b").x]).toEqual([100, 400, 380]);
+    const center = alignSelection(scene, select("a", "c", "b"), "hcenter", frame, { stamp: STAMP, groups: G });
+    expect(byId(center, "b").x).toBe(240);
+    expect(byId(center, "a")).toBe(byId(scene, "a"));
+  });
+
+  it("verteilt mit der Gruppe als einem Element", () => {
+    // g 100–140, b 200–260, d 300–340: Spanne 240, Höhen 140, Abstand 50
+    const next = distributeSelection(scene, select("a", "c", "b", "d"), "y", { stamp: STAMP, groups: G });
+    expect(["a", "c", "b", "d"].map((id) => byId(next, id).y)).toEqual([100, 100, 190, 300]);
+  });
+
+  it("lässt Gruppen bei gleicher Breite und Höhe, wie sie sind", () => {
+    const next = matchSizeSelection(scene, select("a", "c", "b", "d"), "width", { stamp: STAMP, groups: G });
+    expect(["a", "c", "b", "d"].map((id) => byId(next, id).width)).toEqual([50, 80, 100, 100]);
+    expect(matchSizeSelection(scene, select("a", "c", "b"), "width", { stamp: STAMP, groups: G })).toBe(scene);
+  });
+
+  it("dreht eine Gruppe um ihre gemeinsame Mitte", () => {
+    const next = rotateSelection(scene, select("a", "c"), { stamp: STAMP, groups: G });
+    expect(byId(next, "a")).toMatchObject({ x: 265, y: -65, angle: Math.PI / 2 });
+    expect(byId(next, "c")).toMatchObject({ x: 250, y: 250, angle: Math.PI / 2 });
+  });
+
+  it("hält eine Gruppe beim Ändern der Ebene zusammen", () => {
+    const order = (elements: readonly ArrangeElement[]): string[] =>
+      ids(elements).filter((id) => ["a", "b", "c", "d"].includes(id));
+    expect(order(reorderSelection(scene, select("a", "c"), "front", { stamp: STAMP, groups: G }))).toEqual(["b", "d", "a", "c"]);
+    expect(order(reorderSelection(scene, select("a", "c"), "forward", { stamp: STAMP, groups: G }))).toEqual(["b", "d", "a", "c"]);
+    expect(order(reorderSelection(scene, select("a", "c"), "backward", { stamp: STAMP, groups: G }))).toEqual(["a", "c", "b", "d"]);
+    // Ein anderes Element springt über eine nicht gewählte Gruppe als Ganzes.
+    expect(order(reorderSelection(scene, select("b"), "forward", { stamp: STAMP, groups: {} }))).toEqual(["a", "c", "b", "d"]);
+  });
+
+  it("dupliziert eine Gruppe mit neuer Gruppen-ID und wählt die Kopie als Gruppe", () => {
+    let next = 0;
+    const result = duplicateSelection(scene, select("a", "c"), () => `copy${++next}`, { stamp: STAMP, groups: G })!;
+    expect(result.selectedIds).toEqual({ copy1: true, copy2: true });
+    expect(result.selectedGroupIds).toEqual({ copy3: true });
+    expect(byId(result.elements, "copy1").groupIds).toEqual(["copy3"]);
+    expect(byId(result.elements, "copy2").groupIds).toEqual(["copy3"]);
+    // Die Kopie liegt zusammenhängend direkt über der Gruppe.
+    const order = ids(result.elements);
+    expect(order.slice(order.indexOf("c"), order.indexOf("c") + 3)).toEqual(["c", "copy1", "copy2"]);
+    const model = modelOf(config, result.elements);
+    expect(itemOf(model, "copy2")).toMatchObject({ x: 410, y: 110, groupIds: ["copy3"] });
+  });
+
+  it("behält beim Duplizieren in einer bearbeiteten Gruppe die äußere Gruppe", () => {
+    const nested = sceneOf(groupedBoard({ a: ["inner", "g"], b: ["inner", "g"], c: ["g"] }));
+    let next = 0;
+    const result = duplicateSelection(nested, select("a", "b"), () => `copy${++next}`, { stamp: STAMP, groups: { inner: true } })!;
+    expect(result.selectedGroupIds).toEqual({ copy3: true });
+    expect(byId(result.elements, "copy1").groupIds).toEqual(["copy3", "g"]);
+    expect(byId(result.elements, labelIdOf("copy2")).groupIds).toEqual(["copy3", "g"]);
+  });
+
+  it("bewegt und löscht gesperrte Mitglieder nicht", () => {
+    const withLock = groupedBoard({ a: ["g"], c: ["g"], d: ["g"] }, ["d"]);
+    const locked = sceneOf(withLock);
+    const aligned = alignSelection(locked, select("a", "c"), "left", frame, { stamp: STAMP, groups: G });
+    expect([byId(aligned, "a").x, byId(aligned, "c").x, byId(aligned, "d").x]).toEqual([0, 300, 600]);
+    const removed = deleteSelection(locked, select("a", "c"), { stamp: STAMP, groups: G });
+    expect(ids(removed)).toContain("d");
+    expect(ids(removed)).not.toContain("a");
+    expect(arrangeUnits(locked, select("d"), {})).toEqual([]);
   });
 });
