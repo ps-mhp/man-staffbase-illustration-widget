@@ -19,6 +19,7 @@
  */
 
 import React, { ReactElement } from "react";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI, NormalizedZoomValue, ToolType } from "@excalidraw/excalidraw/types";
 import { ToolButton } from "@man/config-ui/toolbar/tool-button";
 import type { IconComponent } from "@man/config-ui/form/segmented";
@@ -37,10 +38,12 @@ import {
   MoveUpRight,
   Square,
   Type,
+  Workflow,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 
+import { ConnectElement, connectShapes, connectionPair, connectorStyleOf } from "./connect-ops";
 import { ToolbarGroup } from "./toolbar-group";
 import { CanvasState, ToolbarGroupProps } from "./toolbar-state";
 
@@ -117,22 +120,54 @@ function toggleToolLock(api: ExcalidrawImperativeAPI, state: CanvasState): void 
   api.setActiveTool({ type, locked: true });
 }
 
-/** Werkzeuge: Auswahl, Hand, Formen, Text, Bild aus der Mediathek, „Werkzeug behalten“. */
+/**
+ * „Verbinden“: ein angedockter Pfeil von der zuerst gewählten zur zweiten
+ * Form (Reihenfolge von Excalidraws `selectedElementIds`, also des
+ * Anklickens; bei einer Rahmenauswahl von unten nach oben), im Stil der
+ * Vorgaben für Pfeile. Ein Undo-Schritt; danach ist der Pfeil gewählt.
+ */
+function connectSelection(api: ExcalidrawImperativeAPI): void {
+  const elements = api.getSceneElementsIncludingDeleted() as unknown as readonly ConnectElement[];
+  const appState = api.getAppState();
+  const order = Object.keys(appState.selectedElementIds).filter((id) => appState.selectedElementIds[id] === true);
+  const pair = connectionPair(elements, order);
+  if (pair === undefined) return;
+  const { elements: next, arrowId } = connectShapes(elements, ...pair, connectorStyleOf(appState));
+  api.updateScene({
+    elements: next as unknown as ExcalidrawElement[],
+    appState: { selectedElementIds: { [arrowId]: true }, selectedGroupIds: {} } as unknown as AppState,
+    captureUpdate: "IMMEDIATELY",
+  });
+}
+
+/** Werkzeuge: Auswahl, Hand, Formen, Verbinden, Text, Bild aus der Mediathek, „Werkzeug behalten“. */
 export function ToolbarTools({ api, state, pickImage, insertImage }: ToolbarGroupProps): ReactElement {
   const off = api === null;
+  const selected = state.selected as unknown as readonly ConnectElement[];
+  const connectable = connectionPair(selected, selected.map((element) => element.id)) !== undefined;
+  const toolButton = (tool: ToolDefinition): ReactElement => (
+    <ToolButton
+      key={tool.type}
+      label={tool.label}
+      title={`${tool.hint} (${tool.key})`}
+      icon={tool.icon}
+      pressed={state.tool === tool.type}
+      disabled={off}
+      onClick={() => api?.setActiveTool({ type: tool.type })}
+    />
+  );
+  const arrowIndex = TOOLS.findIndex((tool) => tool.type === "arrow") + 1;
   return (
     <ToolbarGroup label="Werkzeuge">
-      {TOOLS.map((tool) => (
-        <ToolButton
-          key={tool.type}
-          label={tool.label}
-          title={`${tool.hint} (${tool.key})`}
-          icon={tool.icon}
-          pressed={state.tool === tool.type}
-          disabled={off}
-          onClick={() => api?.setActiveTool({ type: tool.type })}
-        />
-      ))}
+      {TOOLS.slice(0, arrowIndex).map(toolButton)}
+      <ToolButton
+        label="Verbinden"
+        title="Verbinden: Wählen Sie zwei Formen; der Pfeil führt von der zuerst gewählten zur zweiten"
+        icon={Workflow}
+        disabled={off || !connectable}
+        onClick={() => api !== null && connectSelection(api)}
+      />
+      {TOOLS.slice(arrowIndex).map(toolButton)}
       <ToolButton
         label="Bild einfügen"
         title="Bild aus der Mediathek einfügen"
