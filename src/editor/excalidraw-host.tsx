@@ -32,7 +32,7 @@ import type { AppState, BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawProps
 
 import { Breakpoint, IllustrationConfig } from "../model/types";
 import { ColorTarget, ColorableElement, colorUpdates } from "./editor-ops";
-import { SceneInput, foreignImageIds, modelFromScene, sameConfig } from "./model-from-scene";
+import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig } from "./model-from-scene";
 import { Scene, filesFor, sceneFromModel } from "./scene-from-model";
 
 export interface ExcalidrawCanvasProps {
@@ -78,16 +78,6 @@ const sceneElements = (scene: Scene): ExcalidrawElement[] =>
 const sceneFiles = (scene: Scene): BinaryFileData[] => filesFor(scene.images) as unknown as BinaryFileData[];
 
 const asInput = (elements: readonly ExcalidrawElement[]): SceneInput[] => elements as unknown as SceneInput[];
-
-/** Merkt sich alle Bild- und Hintergrund-URLs, damit Rückgängig gelöschte Bilder nicht als fremd gelten. */
-function rememberSources(known: Set<string>, config: IllustrationConfig): void {
-  for (const content of Object.values(config.elements)) {
-    if (content.type === "image" && content.src !== "") known.add(content.src);
-  }
-  for (const layout of Object.values(config.layouts)) {
-    if (layout?.background?.image !== undefined) known.add(layout.background.image);
-  }
-}
 
 const isWrongFont = (element: ExcalidrawElement): boolean =>
   element.type === "text" && !element.isDeleted && element.fontFamily !== FONT_FAMILY.Helvetica;
@@ -164,7 +154,7 @@ export function ExcalidrawCanvas({
   });
 
   const [initialData] = useState(() => {
-    rememberSources(knownSrcs.current, config);
+    collectSources(config, knownSrcs.current);
     const scene = sceneFromModel(config, breakpoint);
     const elements = sceneElements(scene);
     normalized.current = modelFromScene(config, breakpoint, asInput(elements), knownSrcs.current);
@@ -191,7 +181,7 @@ export function ExcalidrawCanvas({
   );
 
   useLayoutEffect(() => {
-    rememberSources(knownSrcs.current, config);
+    collectSources(config, knownSrcs.current);
     const api = apiRef.current;
     if (api !== null && config !== shown.current) push(api, config);
   });

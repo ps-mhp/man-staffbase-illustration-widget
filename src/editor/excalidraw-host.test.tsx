@@ -166,7 +166,7 @@ describe("ExcalidrawCanvas", () => {
     const deleted = onChange.mock.calls[0][0] as IllustrationConfig;
     expect(deleted.elements.photo).toBeUndefined();
     rerender(deleted);
-    sceneChange(edited(config, "photo", { version: 2 }).map((element) => (element.id === "photo" ? { ...element, version: 2 } : element)));
+    sceneChange(edited(config, "photo", {}).map((element) => (element.id === "photo" ? { ...element, version: 2 } : element)));
     expect(mockApi.updateScene).not.toHaveBeenCalled();
     expect(onForeignImages).not.toHaveBeenCalled();
     const undone = onChange.mock.calls[1][0] as IllustrationConfig;

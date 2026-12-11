@@ -82,14 +82,19 @@ export const stable = (value: unknown): string => JSON.stringify(sortKeys(value)
 export const sameValue = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
 export const sameConfig = (a: IllustrationConfig, b: IllustrationConfig): boolean => sameValue(a, b);
 
-const knownSources = (config: IllustrationConfig, knownSrcs: ReadonlySet<string> = new Set()): Set<string> => {
-  const sources = new Set<string>(knownSrcs);
+/** Sammelt alle Bild- und Hintergrund-URLs der Konfiguration in `into`. */
+export function collectSources(config: IllustrationConfig, into: Set<string>): void {
   for (const content of Object.values(config.elements)) {
-    if (content.type === "image" && content.src !== "") sources.add(content.src);
+    if (content.type === "image" && content.src !== "") into.add(content.src);
   }
   for (const layout of Object.values(config.layouts)) {
-    if (layout?.background?.image !== undefined) sources.add(layout.background.image);
+    if (layout?.background?.image !== undefined) into.add(layout.background.image);
   }
+}
+
+const knownSources = (config: IllustrationConfig, knownSrcs: ReadonlySet<string> = new Set()): Set<string> => {
+  const sources = new Set<string>(knownSrcs);
+  collectSources(config, sources);
   return sources;
 };
 
@@ -230,6 +235,7 @@ function bindingFrom(
 ): string | undefined {
   if (binding != null && targets.has(binding.elementId)) return binding.elementId;
   if (previous === undefined) return undefined;
+  // Gelöschte Ziele räumt danach `removeInLayout` ab (samt Bindungen daran); hier bleibt die alte Bindung stehen.
   if (isLine && targets.has(previous)) return previous;
   return !inScene.has(previous) ? previous : undefined;
 }
