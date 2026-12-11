@@ -33,6 +33,7 @@ interface MockCanvasProps {
 }
 
 const mockCanvas: { props: MockCanvasProps | null; mounts: number } = { props: null, mounts: 0 };
+const mockApi: { getSceneElements: () => unknown[] } = { getSceneElements: () => [] };
 const mockApplySceneColor = jest.fn();
 const mockOpenMedia = jest.fn<void, [OpenMediaOptions]>();
 
@@ -41,6 +42,8 @@ jest.mock("./excalidraw-host", () => {
   return {
     ExcalidrawCanvas: (props: MockCanvasProps) => {
       mockCanvas.props = props;
+      // Excalidraw ruft `excalidrawAPI` im Konstruktor auf, also beim Rendern.
+      props.onApi?.(mockApi);
       mockReact.useEffect(() => {
         mockCanvas.mounts += 1;
       }, []);
@@ -94,6 +97,7 @@ function setup(initial: IllustrationConfig) {
 beforeEach(() => {
   mockCanvas.props = null;
   mockCanvas.mounts = 0;
+  mockApi.getSceneElements = () => [];
   mockApplySceneColor.mockReset();
   mockOpenMedia.mockReset();
 });
@@ -139,15 +143,12 @@ describe("IllustrationEditor", () => {
   it("färbt die Auswahl über die CI-Farbleiste", async () => {
     const { user } = setup(sampleConfig());
     expect(screen.getByTestId("illustration-stroke-options")).toBeDisabled();
-    const api = {
-      getSceneElements: () => [{ id: "box", strokeColor: "#000000", backgroundColor: "#E40045" }],
-    };
-    act(() => mockCanvas.props!.onApi!(api));
+    mockApi.getSceneElements = () => [{ id: "box", strokeColor: "#000000", backgroundColor: "#E40045" }];
     act(() => mockCanvas.props!.onSelectionChange!(["box"]));
     expect(screen.getByTestId("illustration-stroke-options")).toBeEnabled();
     await user.click(screen.getByTestId("illustration-stroke-options"));
     await user.click(screen.getByTestId("illustration-stroke-swatch-e40045"));
-    expect(mockApplySceneColor).toHaveBeenCalledWith(api, "stroke", "#e40045");
+    expect(mockApplySceneColor).toHaveBeenCalledWith(mockApi, "stroke", "#e40045");
   });
 
   it("meldet entfernte Bilder ohne Mediathek-Datei", () => {

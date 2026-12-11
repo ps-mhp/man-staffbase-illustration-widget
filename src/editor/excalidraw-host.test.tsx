@@ -20,22 +20,55 @@ import { setCanvasSize } from "./editor-ops";
 import { CANVAS_ID, SceneElement, sceneFromModel } from "./scene-from-model";
 import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
 
-const mockState: { props: Record<string, unknown> } = { props: {} };
+/**
+ * Bildet die Startreihenfolge von Excalidraw 0.18.1 nach: Die App erscheint
+ * erst nach dem Laden der Sprache (`lang`), ruft `excalidrawAPI` im
+ * Konstruktor – also beim Rendern – auf und meldet sich per `onChange` erst,
+ * wenn `initialData` geladen ist (`mockLoad`).
+ */
+const mockState: {
+  props: Record<string, unknown>;
+  rendering: boolean;
+  delayed: boolean;
+  lang: () => void;
+} = { props: {}, rendering: false, delayed: false, lang: () => undefined };
+const mockUpdatesWhileRendering: unknown[] = [];
 const mockApi = {
-  updateScene: jest.fn(),
+  updateScene: jest.fn((update: unknown) => {
+    if (mockState.rendering) mockUpdatesWhileRendering.push(update);
+  }),
   addFiles: jest.fn(),
   getSceneElementsIncludingDeleted: jest.fn((): SceneElement[] => []),
   getAppState: jest.fn(() => ({ selectedElementIds: {} as Record<string, true> })),
 };
 
+const mockLoad = () =>
+  (mockState.props.onChange as (...args: unknown[]) => void)(
+    (mockState.props.initialData as { elements: unknown[] }).elements,
+    { selectedElementIds: {}, cursorButton: "up", editingTextElement: null, newElement: null },
+    {},
+  );
+
 jest.mock("@excalidraw/excalidraw", () => {
   const mockReact = jest.requireActual<typeof import("react")>("react");
+  const MockApp = (props: Record<string, unknown>) => {
+    mockReact.useState(() => {
+      mockState.rendering = true;
+      (props.excalidrawAPI as (mockArg: unknown) => void)(mockApi);
+      mockState.rendering = false;
+      return null;
+    });
+    mockReact.useEffect(() => {
+      if (!mockState.delayed) mockLoad();
+    }, []);
+    return mockReact.createElement("div", { "data-testid": "excalidraw" });
+  };
   return {
     Excalidraw: (props: Record<string, unknown>) => {
       mockState.props = props;
-      const onApi = props.excalidrawAPI as (mockArg: unknown) => void;
-      mockReact.useEffect(() => onApi(mockApi), [onApi]);
-      return mockReact.createElement("div", { "data-testid": "excalidraw" });
+      const [ready, setReady] = mockReact.useState(!mockState.delayed);
+      mockState.lang = () => setReady(true);
+      return ready ? mockReact.createElement(MockApp, props) : null;
     },
     restoreElements: (elements: unknown[]) => elements,
     newElementWith: (element: { version?: number }, updates: object) => ({
@@ -95,6 +128,8 @@ function setup(config = sampleConfig()) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockState.props = {};
+  mockState.delayed = false;
+  mockUpdatesWhileRendering.length = 0;
 });
 
 describe("ExcalidrawCanvas", () => {
@@ -134,6 +169,20 @@ describe("ExcalidrawCanvas", () => {
     expect(mockApi.addFiles).toHaveBeenCalledWith([
       { id: "https://cdn.example/zelle.png", mimeType: "image/png", dataURL: "https://cdn.example/zelle.png", created: 0 },
     ]);
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    expect(update.elements.find((element) => element.id === CANVAS_ID)).toMatchObject({ width: 800 });
+  });
+
+  it("spielt ein Modell, das sich vor dem Laden geändert hat, erst nach dem Laden der Szene ein", () => {
+    mockState.delayed = true;
+    const config = sampleConfig();
+    const { rerender } = setup(config);
+    rerender(setCanvasSize(config, "desktop", { width: 800 }));
+    act(() => mockState.lang());
+    expect(mockUpdatesWhileRendering).toEqual([]);
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+    act(() => mockLoad());
     const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
     expect(update.captureUpdate).toBe("NEVER");
     expect(update.elements.find((element) => element.id === CANVAS_ID)).toMatchObject({ width: 800 });

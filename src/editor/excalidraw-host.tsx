@@ -136,8 +136,13 @@ export function ExcalidrawCanvas({
   onForeignImages,
 }: ExcalidrawCanvasProps): ReactElement {
   const callbacks = useRef({ onChange, onApi, onSelectionChange, onForeignImages });
-  const latest = useRef(config);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  /**
+   * Excalidraw lädt `initialData` erst nach dem Mount (asynchron) und
+   * überschreibt dabei die Szene; das erste `onChange` kommt danach.
+   */
+  const loaded = useRef(false);
+  const [, setLoaded] = useState(false);
   /** Das Modell, das die Szene gerade zeigt. */
   const shown = useRef(config);
   /** `shown`, wie `modelFromScene` es aus der Szene liest. */
@@ -150,7 +155,6 @@ export function ExcalidrawCanvas({
 
   useLayoutEffect(() => {
     callbacks.current = { onChange, onApi, onSelectionChange, onForeignImages };
-    latest.current = config;
   });
 
   const [initialData] = useState(() => {
@@ -183,20 +187,22 @@ export function ExcalidrawCanvas({
   useLayoutEffect(() => {
     collectSources(config, knownSrcs.current);
     const api = apiRef.current;
-    if (api !== null && config !== shown.current) push(api, config);
+    if (api !== null && loaded.current && config !== shown.current) push(api, config);
   });
 
-  const handleApi = useCallback(
-    (api: ExcalidrawImperativeAPI) => {
-      apiRef.current = api;
-      callbacks.current.onApi?.(api);
-      if (latest.current !== shown.current) push(api, latest.current);
-    },
-    [push],
-  );
+  /** Läuft im Konstruktor von Excalidraw, also beim Rendern: nur merken, nichts einspielen. */
+  const handleApi = useCallback((api: ExcalidrawImperativeAPI) => {
+    apiRef.current = api;
+    callbacks.current.onApi?.(api);
+  }, []);
 
   const handleChange = useCallback(
     (elements: readonly ExcalidrawElement[], appState: AppState) => {
+      if (!loaded.current) {
+        loaded.current = true;
+        // Rendert neu; der Layout-Effekt spielt ein zwischenzeitlich geändertes Modell nach.
+        setLoaded(true);
+      }
       const ids = Object.keys(appState.selectedElementIds)
         .filter((id) => appState.selectedElementIds[id])
         .sort();
