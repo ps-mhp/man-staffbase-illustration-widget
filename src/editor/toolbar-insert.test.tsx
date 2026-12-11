@@ -13,6 +13,7 @@
 
 import { act, fireEvent, screen } from "@testing-library/react";
 
+import { SAMPLE_ICON, iconSampleConfig } from "../model/config.testing";
 import { IconContent } from "../model/types";
 import { CANVAS_ID, sceneFromModel } from "./scene-from-model";
 import { ToolbarInsert } from "./toolbar-insert";
@@ -97,6 +98,53 @@ describe("ToolbarInsert", () => {
       });
       // Zuletzt verwendet: beim nächsten Öffnen oben.
       await user.click(button("Icon einfügen"));
+      expect(screen.getByRole("region", { name: "Zuletzt verwendet" })).toBeInTheDocument();
+    });
+  });
+
+  describe("Icon ersetzen", () => {
+    /** `iconSampleConfig` auf der Fläche, `ids` gewählt. */
+    function iconBoard(...ids: string[]) {
+      const config = iconSampleConfig();
+      const elements = sceneFromModel(config, "desktop").elements as unknown as FakeElement[];
+      const canvas = fakeCanvas(elements, { selectedElementIds: Object.fromEntries(ids.map((id) => [id, true])) });
+      return renderToolbarGroup(ToolbarInsert, { canvas, config });
+    }
+    const icons = (elements: Record<string, { type: string }>): string[] =>
+      Object.entries(elements)
+        .filter(([, element]) => element.type === "icon")
+        .map(([id]) => id);
+
+    it("heißt bei genau einem gewählten Icon „Icon ersetzen“, sonst „Icon einfügen“", () => {
+      iconBoard("star");
+      expect(button("Icon ersetzen")).toHaveAttribute("title", expect.stringContaining("ersetzen"));
+      expect(screen.queryByRole("button", { name: "Icon einfügen" })).toBeNull();
+    });
+
+    it("bleibt bei mehreren oder anderen gewählten Elementen beim Einfügen", () => {
+      iconBoard("star", "box");
+      expect(button("Icon einfügen")).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Icon ersetzen" })).toBeNull();
+    });
+
+    it("ersetzt das gewählte Icon, statt ein neues einzufügen; Farbe, Höhe und Mitte bleiben", async () => {
+      const { user, config } = iconBoard("star");
+      await user.click(button("Icon ersetzen"));
+      expect(screen.getByRole("group", { name: "Icon ersetzen" })).toBeInTheDocument();
+      await user.click(button("Kreis"));
+      await user.click(screen.getByRole("button", { name: "Ersetzen" }));
+      expect(icons(config().elements)).toEqual(["star"]);
+      expect(config().elements.star).toMatchObject({ type: "icon", icon: "shape/kreis", color: SAMPLE_ICON.color });
+      expect(config().layouts.desktop!.items.at(-1)).toMatchObject({ id: "star", x: 600, y: 200, h: 48, rotation: 30 });
+      expect(screen.queryByRole("group", { name: "Icon ersetzen" })).toBeNull();
+    });
+
+    it("ersetzt per Doppelklick und merkt sich das Icon als zuletzt verwendet", async () => {
+      const { user, config } = iconBoard("star");
+      await user.click(button("Icon ersetzen"));
+      fireEvent.doubleClick(button("Kreis"));
+      expect(config().elements.star).toMatchObject({ icon: "shape/kreis" });
+      await user.click(button("Icon ersetzen"));
       expect(screen.getByRole("region", { name: "Zuletzt verwendet" })).toBeInTheDocument();
     });
   });

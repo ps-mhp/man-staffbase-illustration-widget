@@ -16,7 +16,8 @@
  * Sperren. Gruppen und Sperre gehen wie Excalidraws Kürzel über die Fläche
  * (`insert-ops.ts`, ein Undo-Schritt); der Host liest sie ins Modell. Icons
  * gehen über das Modell (`addIcon`) und nehmen ihre Zeichnung mit; danach ist
- * das neue Icon gewählt.
+ * das neue Icon gewählt. Ist genau ein Icon gewählt, ersetzt die Wahl im Icon
+ * Explorer dieses Icon (`replaceIcon`), etwa das Icon der Icon-Kachel.
  */
 
 import React, { CSSProperties, ReactElement, useEffect, useState } from "react";
@@ -27,7 +28,7 @@ import { ToolButton } from "@man/config-ui/toolbar/tool-button";
 import { ToolMenu } from "@man/config-ui/toolbar/tool-menu";
 import { IconExplorer } from "@shared/icons/icon-explorer";
 import { rememberIcon } from "@shared/icons/recent-icons";
-import { Group, LockKeyhole, LockKeyholeOpen, Plus, Shapes, Ungroup } from "lucide-react";
+import { Group, LockKeyhole, LockKeyholeOpen, Plus, Replace, Shapes, Ungroup } from "lucide-react";
 
 import { addIcon, newElementId } from "./editor-ops";
 import { iconContentFor } from "./icon-drawing";
@@ -41,6 +42,8 @@ import {
   lockStateOf,
   lockedScene,
   newGroupId,
+  replaceIcon,
+  replaceableIcon,
   selectWhenInScene,
   ungroupedScene,
   unlockAllScene,
@@ -124,20 +127,27 @@ function ungroup(api: ExcalidrawImperativeAPI): void {
 /** Breite und Höhe des Icon Explorers im Aufklappfenster; „Einfügen“ klebt unten. */
 const PICKER_STYLE: CSSProperties = { width: 360, maxHeight: "min(480px, 70vh)", overflowY: "auto" };
 
-/** Der Icon Explorer im Aufklappfenster: Klick wählt, Doppelklick oder „Einfügen“ fügt ein. */
-function IconPicker({ onInsert }: { onInsert: (id: string) => void }): ReactElement {
-  const [selected, setSelected] = useState<string | undefined>(undefined);
+interface IconPickerProps {
+  onPick: (id: string) => void;
+  /** Ersetzen statt Einfügen: Knopf und Hinweis sagen es, das bisherige Icon ist vorgewählt. */
+  replacing?: string;
+}
+
+/** Der Icon Explorer im Aufklappfenster: Klick wählt, Doppelklick oder der Knopf fügt ein bzw. ersetzt. */
+function IconPicker({ onPick, replacing }: IconPickerProps): ReactElement {
+  const [selected, setSelected] = useState<string | undefined>(replacing);
+  const ActionIcon = replacing === undefined ? Plus : Replace;
   return (
     <div style={PICKER_STYLE} data-testid="illustration-icon-picker">
       <IconExplorer
         selected={selected}
         onSelect={setSelected}
-        onActivate={onInsert}
-        hint="Klick wählt · Doppelklick fügt ein"
+        onActivate={onPick}
+        hint={replacing === undefined ? "Klick wählt · Doppelklick fügt ein" : "Klick wählt · Doppelklick ersetzt"}
         bottom={
-          <Button size="sm" className="w-full" disabled={selected === undefined} onClick={() => selected !== undefined && onInsert(selected)}>
-            <Plus aria-hidden />
-            Einfügen
+          <Button size="sm" className="w-full" disabled={selected === undefined} onClick={() => selected !== undefined && onPick(selected)}>
+            <ActionIcon aria-hidden />
+            {replacing === undefined ? "Einfügen" : "Ersetzen"}
           </Button>
         }
       />
@@ -151,6 +161,10 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
   const selected = asGroupable(state.selected);
   const groups = groupStateOf(selected, extras.selectedGroupIds);
   const lock = lockStateOf(selected);
+  /** Genau ein gewähltes Icon: die Wahl im Icon Explorer ersetzt es. */
+  const target = replaceableIcon(config, state.selectedIds);
+  const targetContent = target === undefined ? undefined : config.elements[target];
+  const current = targetContent?.type === "icon" ? targetContent : undefined;
 
   /** Neues Icon in der Mitte des sichtbaren Bereichs (sonst des Layouts), in der zuletzt gewählten Linienfarbe. */
   const insertIcon = (iconId: string): void => {
@@ -167,6 +181,15 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
     update((current) => addIcon(current, breakpoint, content, id, center));
   };
 
+  /** Ersetzt das gewählte Icon; Farbe, Mitte, Höhe, Gruppen, Ebene und Sperre bleiben (`replaceIcon`). */
+  const swapIcon = (iconId: string): void => {
+    if (target === undefined || current === undefined) return;
+    const content = iconContentFor(iconId, current.color);
+    if (content === null) return;
+    rememberIcon(iconId);
+    update((latest) => replaceIcon(latest, target, content));
+  };
+
   const toggleLock = (): void => {
     if (api === null) return;
     applyScene(api, lockedScene(sceneOf(api), api.getAppState().selectedElementIds, !lock.locked));
@@ -181,16 +204,22 @@ export function ToolbarInsert({ api, state, config, breakpoint, update }: Toolba
   return (
     <ToolbarGroup label="Einfügen">
       <ToolMenu
-        label="Icon einfügen"
-        title="Icon aus der Icon-Bibliothek einfügen"
-        icon={Shapes}
+        label={current === undefined ? "Icon einfügen" : "Icon ersetzen"}
+        title={
+          current === undefined
+            ? "Icon aus der Icon-Bibliothek einfügen"
+            : "Icon ersetzen: das gewählte Icon durch ein anderes aus der Icon-Bibliothek"
+        }
+        icon={current === undefined ? Shapes : Replace}
         disabled={off}
         testId="illustration-icon-insert"
       >
         {(close) => (
           <IconPicker
-            onInsert={(id) => {
-              insertIcon(id);
+            replacing={current?.icon}
+            onPick={(id) => {
+              if (current === undefined) insertIcon(id);
+              else swapIcon(id);
               close();
             }}
           />

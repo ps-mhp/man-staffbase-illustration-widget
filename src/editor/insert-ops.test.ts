@@ -11,7 +11,8 @@
  * limitations under the License.
  */
 
-import { iconSampleConfig } from "../model/config.testing";
+import { SAMPLE_ICON, iconSampleConfig } from "../model/config.testing";
+import { IconContent, IllustrationConfig, LayoutItem } from "../model/types";
 import { modelFromScene, SceneInput } from "./model-from-scene";
 import { CANVAS_ID, sceneFromModel } from "./scene-from-model";
 import { FakeElement, fakeCanvas } from "./toolbar-state.testing";
@@ -27,6 +28,8 @@ import {
   selectWhenInScene,
   lockStateOf,
   lockedScene,
+  replaceIcon,
+  replaceableIcon,
   ungroupedScene,
   unlockAllScene,
   userLockedCount,
@@ -269,3 +272,72 @@ describe("Auswahl nach dem Einfügen", () => {
     }
   });
 });
+
+describe("replaceIcon", () => {
+  /** Doppelt so breit wie hoch, in Schwarz. */
+  const WIDE: IconContent = { type: "icon", icon: "shape/balken", color: "#000000", viewBox: "0 0 32 16", paths: [{ d: "M0 0H32V16H0Z" }] };
+  const itemOf = (config: IllustrationConfig, id: string, breakpoint: "desktop" | "mobile" = "desktop"): LayoutItem =>
+    config.layouts[breakpoint]!.items.find((item) => item.id === id)!;
+  /** `iconSampleConfig`, der Stern in der Gruppe `g1` und gesperrt, dazu ein Mobil-Layout mit ihm. */
+  function board(): IllustrationConfig {
+    const config = iconSampleConfig();
+    const desktop = config.layouts.desktop!;
+    return {
+      ...config,
+      layouts: {
+        desktop: {
+          ...desktop,
+          items: desktop.items.map((item) => (item.id === "star" ? { ...item, groupIds: ["g1"], locked: true } : item)),
+        },
+        mobile: { width: 375, height: 600, items: [{ id: "star", x: 100, y: 10, w: 30, h: 30, rotation: 0 }] },
+      },
+    };
+  }
+
+  it("ersetzt die Zeichnung und behält Farbe, Mitte, Höhe, Drehung, Gruppen, Sperre und Ebene", () => {
+    const config = board();
+    const before = JSON.stringify(config);
+    const next = replaceIcon(config, "star", WIDE);
+    expect(next.elements.star).toEqual({ ...WIDE, color: SAMPLE_ICON.color });
+    // 48 hoch, doppelt so breit: 96; die Mitte (624, 224) bleibt.
+    expect(itemOf(next, "star")).toEqual({ id: "star", x: 576, y: 200, w: 96, h: 48, rotation: 30, groupIds: ["g1"], locked: true });
+    expect(next.layouts.desktop!.items.map((item) => item.id)).toEqual(config.layouts.desktop!.items.map((item) => item.id));
+    expect(JSON.stringify(config)).toBe(before);
+  });
+
+  it("passt das Icon in jedem Layout an, in dem es steht", () => {
+    const next = replaceIcon(board(), "star", WIDE);
+    expect(itemOf(next, "star", "mobile")).toEqual({ id: "star", x: 85, y: 10, w: 60, h: 30, rotation: 0 });
+  });
+
+  it("lässt anderes als Icons, unbekannte IDs und dasselbe Icon, wie es ist", () => {
+    const config = board();
+    expect(replaceIcon(config, "box", WIDE)).toBe(config);
+    expect(replaceIcon(config, "fehlt", WIDE)).toBe(config);
+    expect(replaceIcon(config, "star", { ...SAMPLE_ICON, color: "#000000" })).toBe(config);
+  });
+
+  it("übersteht den Rundweg Szene → Modell", () => {
+    const next = replaceIcon(board(), "star", WIDE);
+    const scene = sceneFromModel(next, "desktop").elements as unknown as SceneInput[];
+    const back = modelFromScene(next, "desktop", scene);
+    expect(back.elements.star).toEqual(next.elements.star);
+    expect(itemOf(back, "star")).toEqual(itemOf(next, "star"));
+  });
+});
+
+describe("replaceableIcon", () => {
+  const config = iconSampleConfig();
+
+  it("nennt das Icon, wenn genau eines gewählt ist", () => {
+    expect(replaceableIcon(config, ["star"])).toBe("star");
+  });
+
+  it("nennt nichts bei mehreren, bei anderem oder ohne Auswahl", () => {
+    expect(replaceableIcon(config, ["star", "box"])).toBeUndefined();
+    expect(replaceableIcon(config, ["box"])).toBeUndefined();
+    expect(replaceableIcon(config, ["photo"])).toBeUndefined();
+    expect(replaceableIcon(config, [])).toBeUndefined();
+  });
+});
+

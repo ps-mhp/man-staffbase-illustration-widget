@@ -19,13 +19,15 @@
  * Excalidraw. Der Host liest Gruppen und Sperre danach ins Modell
  * (`LayoutItem.groupIds`, `locked`). Dazu gemeinsame Einfüge-Helfer für
  * Icons und Bausteine: Lage (`insertCenter`) und Auswahl nach dem Einfügen
- * (`selectWhenInScene`).
+ * (`selectWhenInScene`). „Icon ersetzen“ ändert das Modell (`replaceIcon`).
  */
 
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { CI_COLORS } from "../model/colors";
+import { round2 } from "../model/round";
+import { IconContent, IllustrationConfig, Layout, LayoutItem } from "../model/types";
 import { BG_IMAGE_ID, CANVAS_ID } from "./scene-from-model";
 
 /** Die Felder eines Excalidraw-Elements, die diese Operationen lesen. */
@@ -322,3 +324,46 @@ export function selectWhenInScene(api: ExcalidrawImperativeAPI, target: Inserted
   const timer = setTimeout(stop, timeout);
   return stop;
 }
+
+// ——— Icon ersetzen ———
+
+/** Breite durch Höhe der viewBox; 1 bei Unlesbarem. */
+function aspectOf(viewBox: string): number {
+  const [, , width = 1, height = 1] = viewBox.trim().split(/[\s,]+/).map(Number);
+  return width > 0 && height > 0 ? width / height : 1;
+}
+
+const sameDrawing = (a: IconContent, b: IconContent): boolean =>
+  a.icon === b.icon && a.viewBox === b.viewBox && JSON.stringify(a.paths) === JSON.stringify(b.paths);
+
+/** Höhe und Mitte bleiben, die Breite folgt dem Seitenverhältnis; Drehung, Gruppen und Sperre bleiben. */
+const reshaped = (item: LayoutItem, aspect: number): LayoutItem => {
+  const w = round2(item.h * aspect);
+  return { ...item, x: round2(item.x + (item.w - w) / 2), w };
+};
+
+/**
+ * Ersetzt die Zeichnung des Icons `id` durch `content`. Die Farbe des alten
+ * Icons bleibt, ebenso in jedem Layout Mitte, Höhe, Drehung, Gruppen, Sperre
+ * und Ebene; die Breite folgt dem Seitenverhältnis des neuen Icons. Ohne
+ * Icon `id` oder bei derselben Zeichnung kommt `config` selbst zurück.
+ */
+export function replaceIcon(config: IllustrationConfig, id: string, content: IconContent): IllustrationConfig {
+  const old = config.elements[id];
+  if (old?.type !== "icon" || sameDrawing(old, content)) return config;
+  const aspect = aspectOf(content.viewBox);
+  const layouts = Object.fromEntries(
+    Object.entries(config.layouts).map(([breakpoint, layout]): [string, Layout] => [
+      breakpoint,
+      { ...layout, items: layout.items.map((item) => (item.id === id ? reshaped(item, aspect) : item)) },
+    ]),
+  ) as IllustrationConfig["layouts"];
+  return { ...config, elements: { ...config.elements, [id]: { ...content, color: old.color } }, layouts };
+}
+
+/** Das Icon, das „Icon ersetzen“ träfe: genau ein gewähltes Element, und es ist ein Icon. */
+export function replaceableIcon(config: IllustrationConfig, selectedIds: readonly string[]): string | undefined {
+  const [only, ...rest] = selectedIds;
+  return only !== undefined && rest.length === 0 && config.elements[only]?.type === "icon" ? only : undefined;
+}
+
