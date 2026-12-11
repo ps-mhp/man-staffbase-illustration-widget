@@ -166,15 +166,17 @@ function Item({ item, config }: { item: LayoutItem; config: IllustrationConfig }
 /** Ein Layout als SVG; ohne Excalidraw, damit die Leseansicht klein bleibt. */
 export function IllustrationSvg({ config, layout, className, decorative, naturalSize }: IllustrationSvgProps): ReactElement {
   const { background } = layout;
+  // Ohne Alt-Text hätte das Bild keinen Namen; dann wie die Vorschau ausblenden.
+  const label = decorative ? "" : config.altText.trim();
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       className={["illustration__svg", className].filter(Boolean).join(" ")}
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       style={naturalSize ? { width: `${layout.width}px`, height: `${layout.height}px` } : undefined}
-      role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : config.altText || undefined}
-      aria-hidden={decorative ? true : undefined}
+      role={label ? "img" : undefined}
+      aria-label={label || undefined}
+      aria-hidden={label ? undefined : true}
     >
       {background?.color && (
         <rect className="illustration__bg" width={layout.width} height={layout.height} fill={background.color} />

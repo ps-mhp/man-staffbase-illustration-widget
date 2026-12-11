@@ -91,6 +91,13 @@ describe("IllustrationSvg", () => {
     expect(svg).toHaveAttribute("aria-hidden", "true");
   });
 
+  it.each(["", "   "])("ist ohne Alt-Text für Screenreader ausgeblendet (%p)", (altText) => {
+    const svg = renderSvg({ ...sampleConfig(), altText }).querySelector("svg");
+    expect(svg).not.toHaveAttribute("role");
+    expect(svg).not.toHaveAttribute("aria-label");
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("hat in natürlicher Größe feste Maße", () => {
     const svg = renderSvg(sampleConfig(), { naturalSize: true }).querySelector("svg");
     expect(svg).toHaveStyle({ width: "1000px", height: "500px" });
