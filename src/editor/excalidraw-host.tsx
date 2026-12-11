@@ -402,12 +402,22 @@ export function applySceneColor(api: ExcalidrawImperativeAPI, target: ColorTarge
 const isLiveText = <T extends ExcalidrawElement>(element: T): element is T & ExcalidrawTextElement =>
   element.type === "text" && !element.isDeleted;
 
-/** Neu umgebrochen: Text und Maße von Excalidraw; eine Beschriftung behält ihre Mitte in der Form. */
+/**
+ * Neu umgebrochen. Freier Text behält den Rahmen, den die Leiste gesetzt hat:
+ * Ein importierter Rahmen ist bewusst höher als sein Text (`vAlign`), und eine
+ * neue Höhe verschöbe ihn gedreht auf der Seite; neu ist nur der Umbruch, die
+ * Breite gilt ab jetzt fest. Eine Beschriftung bekommt Excalidraws Maße und
+ * behält ihre Mitte in der Form.
+ */
 function rewrapped(element: ExcalidrawTextElement, fresh: ExcalidrawTextElement): Partial<ExcalidrawTextElement> {
   const { text, width, height } = fresh;
-  if (element.containerId === null) return { text, width, height, x: fresh.x, y: fresh.y };
+  if (element.containerId === null) return { text, autoResize: false };
   return { text, width, height, x: element.x + (element.width - width) / 2, y: element.y + (element.height - height) / 2 };
 }
+
+/** Der ganze Text zum Umbrechen; freier Text in seiner Breite, auch wenn er bisher frei wuchs (`autoResize`). */
+const unwrapped = (text: ExcalidrawTextElement): ExcalidrawTextElement =>
+  text.containerId === null ? { ...text, text: text.originalText, autoResize: false } : { ...text, text: text.originalText };
 
 const changes = (element: ExcalidrawTextElement, updates: Partial<ExcalidrawTextElement>): boolean =>
   (Object.keys(updates) as (keyof ExcalidrawTextElement)[]).some((key) => updates[key] !== element[key]);
@@ -415,8 +425,8 @@ const changes = (element: ExcalidrawTextElement, updates: Partial<ExcalidrawText
 /**
  * Bricht die Texte `ids` neu um, wie Excalidraw beim Laden
  * (`restoreElements` mit `refreshDimensions`, so wie `sceneElements`): freier
- * Text in seiner Breite, Beschriftungen in ihrer Form, immer aus dem ganzen
- * Text (`originalText`). Für die Leiste, nachdem sie Größen geändert hat;
+ * Text in seiner Breite und in seinem Rahmen, Beschriftungen in ihrer Form,
+ * immer aus dem ganzen Text (`originalText`). Für die Leiste, nachdem sie Größen geändert hat;
  * Excalidraw selbst bräche erst beim nächsten Laden um. Ohne Änderung kommt
  * `elements` selbst zurück.
  */
@@ -430,8 +440,10 @@ export function refreshTexts<E extends { readonly id: string }>(elements: readon
     const container = text.containerId === null ? undefined : byId.get(text.containerId);
     return container === undefined ? [] : [container];
   });
-  const whole = texts.map((text) => ({ ...text, text: text.originalText }));
-  const restored = restoreElements([...containers, ...whole], null, { refreshDimensions: true, repairBindings: true });
+  const restored = restoreElements([...containers, ...texts.map(unwrapped)], null, {
+    refreshDimensions: true,
+    repairBindings: true,
+  });
   const fresh = new Map(restored.filter(isLiveText).map((text) => [text.id, text]));
   let dirty = false;
   const next = scene.map((element) => {

@@ -535,12 +535,32 @@ describe("refreshTexts", () => {
     expect(byId(input as SceneElement[], "title")).toMatchObject({ text: byId(elements, "title").originalText });
   });
 
-  it("übernimmt Umbruch und Maße; freier Text an Excalidraws Stelle, Beschriftungen mit ihrer Mitte", () => {
+  it("bricht frei wachsenden Text in der Breite um, die die Leiste gesetzt hat", () => {
+    mockRestore.mockImplementation(wrapping);
+    // Mit dem Text-Werkzeug gezeichnet: Excalidraw setzte die Breite sonst auf die natürliche Textbreite zurück.
+    const elements = scene().map((element) => (element.id === "title" ? { ...element, autoResize: true, width: 500 } : element));
+    const next = refreshTexts(elements, ["title"]);
+    const [input] = mockRestore.mock.calls[0]!;
+    expect(byId(input as SceneElement[], "title")).toMatchObject({ autoResize: false, width: 500 });
+    expect(byId(next, "title")).toMatchObject({ width: 500, autoResize: false });
+  });
+
+  it("übernimmt Umbruch und Maße; freier Text behält seinen Rahmen, Beschriftungen ihre Mitte", () => {
     mockRestore.mockImplementation(wrapping);
     const elements = scene();
+    const title = byId(elements, "title");
     const label = byId(elements, "box__label") as SceneElement & Record<"x" | "y" | "width" | "height", number>;
     const next = refreshTexts(elements, ["title", "box__label"]);
-    expect(byId(next, "title")).toMatchObject({ text: `${String(byId(elements, "title").originalText)}\numgebrochen`, width: 60, height: 40, x: 1, y: 2 });
+    // Ein importierter Textrahmen ist bewusst höher als sein Text (`vAlign`); gedreht verschöbe eine
+    // neue Höhe ihn auf der Seite. Neu ist nur der Umbruch, und der Rahmen hat ab jetzt eine feste Breite.
+    expect(byId(next, "title")).toMatchObject({
+      text: `${String(title.originalText)}\numgebrochen`,
+      width: title.width,
+      height: title.height,
+      x: title.x,
+      y: title.y,
+      autoResize: false,
+    });
     expect(byId(next, "box__label")).toMatchObject({
       width: 60,
       height: 40,
