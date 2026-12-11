@@ -57,3 +57,14 @@ importieren Sie neu.
 Antwort: Die Grafik wäre zu klein zum Lesen, und unter **Wenn die Grafik zu
 schmal wird** ist der Link eingestellt. Legen Sie ein eigenes Mobil-Layout
 an oder stellen Sie auf **Skalieren** um.
+
+**Frage:** Eine Einstellung aus der Leiste der Fläche springt sofort zurück.
+
+Antwort: Die Seite zeichnet nur, was die Grafik speichern kann. Nicht
+unterstützt sind Deckkraft, Füllmuster, der handgezeichnete Stil, Gruppen,
+Links, Sperren, Zuschneiden von Bildern, runde Ecken an Linien, Rauten und
+Bildern, gebogene und gewinkelte Pfeile sowie gestrichelte Formen. Der Editor
+setzt sie zurück; die meisten davon blendet er gar nicht erst ein. Jede
+Pfeilspitze wird zum gefüllten Dreieck, gepunktete Linien werden
+gestrichelt. Farben, Strichstärke, gestrichelte Linien und runde Ecken an
+Rechtecken bleiben frei wählbar.

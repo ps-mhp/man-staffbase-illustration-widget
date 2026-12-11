@@ -228,6 +228,48 @@ describe("ExcalidrawCanvas", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("setzt zurück, was das Modell nicht speichern kann", () => {
+    const config = sampleConfig();
+    const { onChange } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    const scene = sceneFromModel(config, "desktop").elements.map((element): SceneElement => {
+      const changes: Record<string, Record<string, unknown>> = {
+        box: { opacity: 50, fillStyle: "hachure", roughness: 1, groupIds: ["g"], link: "https://x.example", locked: true, strokeStyle: "dashed" },
+        arrow: { roundness: { type: 2 }, elbowed: true, endArrowhead: "dot", strokeStyle: "dotted" },
+        photo: { crop: { x: 0, y: 0, width: 1, height: 1, naturalWidth: 1, naturalHeight: 1 }, roundness: { type: 3 } },
+      };
+      const update = changes[element.id];
+      return update === undefined ? element : { ...element, ...update, version: 1 };
+    });
+    sceneChange(scene);
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    const byId = (id: string) => update.elements.find((element) => element.id === id);
+    expect(byId("box")).toMatchObject({
+      opacity: 100,
+      fillStyle: "solid",
+      roughness: 0,
+      groupIds: [],
+      link: null,
+      locked: false,
+      strokeStyle: "solid",
+      roundness: { type: 3, value: 4 },
+    });
+    expect(byId("arrow")).toMatchObject({ roundness: null, elbowed: false, endArrowhead: "triangle", strokeStyle: "dashed" });
+    expect(byId("photo")).toMatchObject({ crop: null, roundness: null });
+    expect(byId(CANVAS_ID)).toMatchObject({ locked: true });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("lässt stehen, was das Modell speichert: gestrichelte Linien und Pfeilspitzen", () => {
+    const config = sampleConfig();
+    const { onChange } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(edited(config, "arrow", { strokeStyle: "dashed", startArrowhead: "triangle" }));
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+    expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.arrow).toMatchObject({ dashed: true, startArrow: true, endArrow: true });
+  });
+
   it("nimmt ein gelöschtes Bild nach Rückgängig wieder auf, statt es als fremd zu entfernen", () => {
     const config = sampleConfig();
     const { onChange, onForeignImages, rerender } = setup(config);

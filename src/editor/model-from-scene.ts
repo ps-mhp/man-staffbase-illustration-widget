@@ -32,7 +32,7 @@ import {
   TextStyle,
   VAlign,
 } from "../model/types";
-import { DEFAULT_RADIUS, Point, isReservedId, rotatePoint } from "./scene-from-model";
+import { ADAPTIVE_RADIUS, DEFAULT_RADIUS, Point, isReservedId, rotatePoint } from "./scene-from-model";
 import { ensureTextStyle, fontScaleOf, paragraphsFromScene, readBaseline, styleOf } from "./scene-text";
 
 /** Die Felder eines Excalidraw-Elements, die der Adapter liest. */
@@ -188,6 +188,22 @@ function textFrom(
   };
 }
 
+/** `DEFAULT_PROPORTIONAL_RADIUS` in Excalidraw. */
+const PROPORTIONAL_RADIUS = 0.25;
+/** `ROUNDNESS.LEGACY` und `ROUNDNESS.PROPORTIONAL_RADIUS`: ein Viertel der kürzeren Seite. */
+const PROPORTIONAL_TYPES: readonly number[] = [1, 2];
+
+/** Der Radius, den Excalidraw zeichnet: `getCornerRadius(min(width, height), element)`. */
+function cornerRadius(element: SceneInput): number {
+  const side = Math.min(element.width, element.height);
+  const roundness = element.roundness;
+  if (roundness === null) return 0;
+  if (PROPORTIONAL_TYPES.includes(roundness.type)) return side * PROPORTIONAL_RADIUS;
+  if (roundness.type !== ADAPTIVE_RADIUS) return 0;
+  const fixed = roundness.value ?? DEFAULT_RADIUS;
+  return side <= fixed / PROPORTIONAL_RADIUS ? side * PROPORTIONAL_RADIUS : fixed;
+}
+
 const SHAPE_TYPES: Readonly<Record<string, ShapeContent["type"]>> = {
   rectangle: "rect",
   ellipse: "ellipse",
@@ -211,7 +227,7 @@ function shapeFrom(
     ...(fill !== undefined ? { fill } : {}),
     ...(stroke !== undefined ? { stroke, strokeWidth: element.strokeWidth } : {}),
     ...(type === "rect" && element.roundness !== null
-      ? { radius: round2(element.roundness.value ?? DEFAULT_RADIUS) }
+      ? { radius: round2(cornerRadius(element)) }
       : {}),
     ...(paragraphs !== undefined ? { label: paragraphs } : {}),
   };

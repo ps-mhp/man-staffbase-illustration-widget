@@ -33,7 +33,7 @@ import type { AppState, BinaryFileData, ExcalidrawImperativeAPI, ExcalidrawProps
 import { Breakpoint, IllustrationConfig } from "../model/types";
 import { ColorTarget, ColorableElement, colorUpdates } from "./editor-ops";
 import { SceneInput, collectSources, foreignImageIds, modelFromScene, sameConfig, stable } from "./model-from-scene";
-import { Scene, filesFor, sceneFromModel } from "./scene-from-model";
+import { BG_IMAGE_ID, CANVAS_ID, Scene, filesFor, sceneFromModel } from "./scene-from-model";
 
 export interface ExcalidrawCanvasProps {
   config: IllustrationConfig;
@@ -61,8 +61,14 @@ const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
   },
 };
 
+/** Die Pfeilspitze, die die Seite zeichnet (`arrowHead` in `render/arrow.ts`): ein gefülltes Dreieck. */
+const ARROWHEAD = "triangle";
+
 const INITIAL_APP_STATE: Partial<AppState> = {
   currentItemRoughness: 0,
+  currentItemRoundness: "sharp",
+  currentItemArrowType: "sharp",
+  currentItemEndArrowhead: ARROWHEAD,
   currentItemFontFamily: FONT_FAMILY.Helvetica,
   currentItemStrokeColor: "#000000",
   viewBackgroundColor: "#F1F5F9",
@@ -114,7 +120,39 @@ function linearLabels(elements: readonly ExcalidrawElement[]): Map<string, strin
   return labels;
 }
 
-/** Entfernt `drop`, löst Text von Linien, stellt Text auf Helvetica; `null`, wenn nichts zu tun ist. */
+/** Fläche und Hintergrundbild sperrt der Host selbst. */
+const LOCKED_BY_HOST: ReadonlySet<string> = new Set([CANVAS_ID, BG_IMAGE_ID]);
+
+/**
+ * Was Excalidraws Eigenschaften erlauben, das Modell aber nicht speichert,
+ * zurück auf das, was die Seite zeichnet. Ecken nur an Rechtecken,
+ * gestrichelt nur an Linien und Pfeilen (gepunktet zeichnet die Seite gestrichelt).
+ */
+function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown> {
+  const updates: Record<string, unknown> = {};
+  if (element.opacity !== 100) updates.opacity = 100;
+  if (element.fillStyle !== "solid") updates.fillStyle = "solid";
+  if (element.roughness !== 0) updates.roughness = 0;
+  if (element.groupIds.length > 0) updates.groupIds = [];
+  if (element.link !== null) updates.link = null;
+  if (element.locked && !LOCKED_BY_HOST.has(element.id)) updates.locked = false;
+  if (element.roundness !== null && element.type !== "rectangle") updates.roundness = null;
+  if (element.type === "image" && element.crop !== null) updates.crop = null;
+  if ("elbowed" in element && element.elbowed) updates.elbowed = false;
+  if (element.type === "line" || element.type === "arrow") {
+    if (element.strokeStyle === "dotted") updates.strokeStyle = "dashed";
+    if (element.startArrowhead !== null && element.startArrowhead !== ARROWHEAD) updates.startArrowhead = ARROWHEAD;
+    if (element.endArrowhead !== null && element.endArrowhead !== ARROWHEAD) updates.endArrowhead = ARROWHEAD;
+  } else if (element.strokeStyle !== "solid") {
+    updates.strokeStyle = "solid";
+  }
+  return updates;
+}
+
+/**
+ * Entfernt `drop`, löst Text von Linien, stellt Text auf Helvetica und setzt
+ * nicht speicherbare Eigenschaften zurück; `null`, wenn nichts zu tun ist.
+ */
 function repaired(elements: readonly ExcalidrawElement[], drop: ReadonlySet<string>): ExcalidrawElement[] | null {
   const labels = linearLabels(elements);
   const unbound = new Set(labels.keys());
@@ -125,20 +163,16 @@ function repaired(elements: readonly ExcalidrawElement[], drop: ReadonlySet<stri
       dirty = true;
       return newElementWith(element, { isDeleted: true });
     }
+    const updates = element.isDeleted ? {} : unsupportedUpdates(element);
     if (element.type === "text" && (unbound.has(element.id) || isWrongFont(element))) {
-      dirty = true;
-      return newElementWith(element, {
-        ...(unbound.has(element.id) ? { containerId: null } : {}),
-        fontFamily: FONT_FAMILY.Helvetica,
-      });
+      Object.assign(updates, unbound.has(element.id) ? { containerId: null } : {}, { fontFamily: FONT_FAMILY.Helvetica });
     }
     if (containers.has(element.id)) {
-      dirty = true;
-      return newElementWith(element, {
-        boundElements: (element.boundElements ?? []).filter((bound) => !unbound.has(bound.id)),
-      });
+      updates.boundElements = (element.boundElements ?? []).filter((bound) => !unbound.has(bound.id));
     }
-    return element;
+    if (Object.keys(updates).length === 0) return element;
+    dirty = true;
+    return newElementWith(element, updates);
   });
   return dirty ? next : null;
 }

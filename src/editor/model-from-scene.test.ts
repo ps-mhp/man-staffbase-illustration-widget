@@ -14,7 +14,7 @@
 import { emptyConfig } from "../model/config";
 import { sampleConfig } from "../model/config.testing";
 import { createLayoutFrom } from "../model/layout-ops";
-import { Breakpoint, IllustrationConfig, LineContent, TextContent } from "../model/types";
+import { Breakpoint, IllustrationConfig, LineContent, ShapeContent, TextContent } from "../model/types";
 import { sceneFromModel, toRadians } from "./scene-from-model";
 import { SceneInput, degreesOf, foreignImageIds, modelFromScene, sameConfig } from "./model-from-scene";
 
@@ -110,6 +110,19 @@ describe("modelFromScene", () => {
     const next = modelFromScene(config, "desktop", [...sceneOf(config), raw({ id: "neu", type: "rectangle" })]);
     expect(next.elements.neu).toEqual({ type: "rect", stroke: "#000000", strokeWidth: 1 });
     expect(next.layouts.desktop!.items.at(-1)).toEqual({ id: "neu", x: 10, y: 10, w: 50, h: 40, rotation: 0 });
+  });
+
+  it("liest den Eckenradius so, wie Excalidraw ihn zeichnet", () => {
+    const radiusOf = (roundness: SceneInput["roundness"], width: number, height: number) => {
+      const next = modelFromScene(config, "desktop", [...sceneOf(config), raw({ id: "r", type: "rectangle", width, height, roundness })]);
+      return (next.elements.r as ShapeContent).radius;
+    };
+    // `getCornerRadius`: fester Radius erst ab der Seitenlänge radius / 0.25, darunter ein Viertel der kürzeren Seite.
+    expect(radiusOf({ type: 3, value: 4 }, 100, 50)).toBe(4);
+    expect(radiusOf({ type: 3 }, 200, 40)).toBe(10);
+    expect(radiusOf({ type: 3 }, 300, 200)).toBe(32);
+    expect(radiusOf({ type: 2 }, 300, 200)).toBe(50);
+    expect(radiusOf(null, 300, 200)).toBeUndefined();
   });
 
   it("legt für neuen Text ein Textformat an, wenn keines existiert", () => {

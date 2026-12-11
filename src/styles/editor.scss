@@ -23,6 +23,16 @@
   fieldset:has([data-testid="font-family-show-fonts"]) {
     display: none !important;
   }
+
+  // Nicht speicherbar (der Host setzt es ohnehin zurück): Deckkraft,
+  // Füllmuster, Stil (Sloppiness) und Pfeilart (nur gerade Pfeile).
+  // Farbwähler, Strichstärke, Strichart und Pfeilspitzen bleiben.
+  .control-label:has([data-testid="opacity"]),
+  fieldset:has([data-testid="fill-solid"]),
+  fieldset:has(input[name="sloppiness"]),
+  fieldset:has([data-testid="elbow-arrow"]) {
+    display: none !important;
+  }
 }
 
 .illustration-editor {
