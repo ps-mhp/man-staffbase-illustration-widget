@@ -90,6 +90,22 @@ describe("modelFromScene", () => {
     expect(next.layouts.desktop).toEqual(config.layouts.desktop);
   });
 
+  it("nimmt ein ausgeblendetes Element nach Rückgängig im Mobil-Layout wieder auf", () => {
+    const withMobile = createLayoutFrom(config, "mobile");
+    const full = sceneOf(withMobile, "mobile");
+    const hidden = modelFromScene(withMobile, "mobile", full.filter((element) => element.id !== "photo"));
+    expect(hidden.layouts.mobile!.hidden).toEqual(["photo"]);
+    const undone = modelFromScene(hidden, "mobile", full);
+    expect(undone.layouts.mobile!.hidden).toEqual([]);
+    expect(undone.layouts.mobile!.items.map((item) => item.id)).toContain("photo");
+  });
+
+  it("setzt `hidden` nicht, wenn es vorher fehlte", () => {
+    expect("hidden" in config.layouts.desktop!).toBe(false);
+    const next = modelFromScene(config, "desktop", sceneOf(config));
+    expect("hidden" in next.layouts.desktop!).toBe(false);
+  });
+
   it("nimmt neue Formen auf", () => {
     const next = modelFromScene(config, "desktop", [...sceneOf(config), raw({ id: "neu", type: "rectangle" })]);
     expect(next.elements.neu).toEqual({ type: "rect", stroke: "#000000", strokeWidth: 1 });
@@ -120,6 +136,31 @@ describe("modelFromScene", () => {
     expect(next.elements.kopie).toEqual({ type: "image", src: "https://cdn.example/zelle.png", alt: "Zellchemie" });
     expect(next.elements.fremd).toBeUndefined();
     expect(foreignImageIds(config, scene)).toEqual(["fremd"]);
+  });
+
+  it("übernimmt nach Rückgängig das zuletzt gelöschte Bild über sitzungsbekannte URLs", () => {
+    const url = "https://cdn.example/zelle.png";
+    const deleted = modelFromScene(config, "desktop", changed(sceneOf(config), "photo", { isDeleted: true }));
+    expect(deleted.elements.photo).toBeUndefined();
+    const scene = sceneOf(config);
+    expect(foreignImageIds(deleted, scene)).toEqual(["photo"]);
+    expect(foreignImageIds(deleted, scene, new Set([url]))).toEqual([]);
+    const undone = modelFromScene(deleted, "desktop", scene, new Set([url]));
+    expect(undone.elements.photo).toEqual({ type: "image", src: url, alt: "" });
+    expect(undone.layouts.desktop!.items.map((item) => item.id)).toContain("photo");
+  });
+
+  it("übernimmt Bilder mit der Hintergrund-URL statt sie zu verwaisen", () => {
+    const bg = "https://cdn.example/hintergrund.png";
+    const withBg: IllustrationConfig = {
+      ...config,
+      layouts: { ...config.layouts, desktop: { ...config.layouts.desktop!, background: { image: bg } } },
+    };
+    const scene = [...sceneOf(withBg), raw({ id: "bg-kopie", type: "image", fileId: bg })];
+    expect(foreignImageIds(withBg, scene)).toEqual([]);
+    const next = modelFromScene(withBg, "desktop", scene);
+    expect(next.elements["bg-kopie"]).toEqual({ type: "image", src: bg, alt: "" });
+    expect(next.layouts.desktop!.items.at(-1)?.id).toBe("bg-kopie");
   });
 
   it("rechnet gedrehte Linien in ungedrehte Punkte um", () => {

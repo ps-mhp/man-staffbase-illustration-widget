@@ -82,8 +82,8 @@ export const stable = (value: unknown): string => JSON.stringify(sortKeys(value)
 export const sameValue = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
 export const sameConfig = (a: IllustrationConfig, b: IllustrationConfig): boolean => sameValue(a, b);
 
-const knownSources = (config: IllustrationConfig): Set<string> => {
-  const sources = new Set<string>();
+const knownSources = (config: IllustrationConfig, knownSrcs: ReadonlySet<string> = new Set()): Set<string> => {
+  const sources = new Set<string>(knownSrcs);
   for (const content of Object.values(config.elements)) {
     if (content.type === "image" && content.src !== "") sources.add(content.src);
   }
@@ -96,9 +96,16 @@ const knownSources = (config: IllustrationConfig): Set<string> => {
 const isOwnElement = (element: SceneInput): boolean =>
   element.isDeleted !== true && !isReservedId(element.id) && !(element.type === "text" && element.containerId);
 
-/** Bilder ohne Modell-Eintrag und ohne bekannte Medien-URL – etwa aus der Zwischenablage. */
-export function foreignImageIds(config: IllustrationConfig, elements: readonly SceneInput[]): string[] {
-  const sources = knownSources(config);
+/**
+ * Bilder ohne Modell-Eintrag und ohne bekannte Medien-URL – etwa aus der Zwischenablage.
+ * @param knownSrcs in dieser Sitzung gesehene Medien-URLs (zusätzlich zu denen aus `config`); der Host sammelt alle.
+ */
+export function foreignImageIds(
+  config: IllustrationConfig,
+  elements: readonly SceneInput[],
+  knownSrcs?: ReadonlySet<string>,
+): string[] {
+  const sources = knownSources(config, knownSrcs);
   return elements
     .filter((element) => element.type === "image" && isOwnElement(element))
     .filter((element) => config.elements[element.id]?.type !== "image")
@@ -257,7 +264,12 @@ function lineFrom(
   return { content, item: { id: element.id, x: round2(minX), y: round2(minY), w, h, rotation: 0 } };
 }
 
-function imageFrom(element: SceneInput, previous: ElementContent | undefined, config: IllustrationConfig): Converted | undefined {
+function imageFrom(
+  element: SceneInput,
+  previous: ElementContent | undefined,
+  config: IllustrationConfig,
+  sources: ReadonlySet<string>,
+): Converted | undefined {
   const item = itemOf(element);
   if (previous?.type === "image") return { content: { ...previous, src: element.fileId ?? previous.src }, item };
   const src = element.fileId;
@@ -265,13 +277,20 @@ function imageFrom(element: SceneInput, previous: ElementContent | undefined, co
   const known = Object.values(config.elements).find(
     (content): content is ImageContent => content.type === "image" && content.src === src,
   );
-  return known === undefined ? undefined : { content: { type: "image", src, alt: known.alt }, item };
+  if (known !== undefined) return { content: { type: "image", src, alt: known.alt }, item };
+  // Etwa Rückgängig nach dem Löschen der letzten Kopie oder ein Bild mit der Hintergrund-URL.
+  return sources.has(src) ? { content: { type: "image", src, alt: "" }, item } : undefined;
 }
 
+/**
+ * @param knownSrcs in dieser Sitzung gesehene Medien-URLs (zusätzlich zu denen aus `config`); der Host sammelt alle,
+ *   damit etwa Rückgängig nach dem Löschen der letzten Kopie eines Bildes dieses wieder aufnimmt.
+ */
 export function modelFromScene(
   config: IllustrationConfig,
   breakpoint: Breakpoint,
   elements: readonly SceneInput[],
+  knownSrcs?: ReadonlySet<string>,
 ): IllustrationConfig {
   const layout = config.layouts[breakpoint];
   if (layout === undefined) return config;
@@ -283,6 +302,7 @@ export function modelFromScene(
     if (element.isDeleted !== true && element.type === "text" && element.containerId) labels.set(element.containerId, element);
   }
   const previousItems = new Map(layout.items.map((item) => [item.id, item]));
+  const sources = knownSources(config, knownSrcs);
   const styles = { current: config.textStyles };
   const contents: IllustrationConfig["elements"] = { ...config.elements };
   const items: LayoutItem[] = [];
@@ -293,19 +313,22 @@ export function modelFromScene(
     if (element.type === "text") converted = textFrom(element, previous, previousItems.get(element.id), styles);
     else if (SHAPE_TYPES[element.type] !== undefined) converted = shapeFrom(element, previous, labels.get(element.id), styles);
     else if (element.type === "line" || element.type === "arrow") converted = lineFrom(element, previous, targets, inScene);
-    else if (element.type === "image") converted = imageFrom(element, previous, config);
+    else if (element.type === "image") converted = imageFrom(element, previous, config, sources);
     if (converted === undefined) continue;
     contents[element.id] = converted.content;
     items.push(converted.item);
   }
 
+  const kept = new Set(items.map((item) => item.id));
+  const { hidden, ...rest } = layout;
+  // Wieder sichtbare IDs (etwa nach Rückgängig) verlassen `hidden`; fehlte `hidden`, bleibt es weg.
+  const nextLayout = hidden === undefined ? { ...rest, items } : { ...rest, items, hidden: hidden.filter((id) => !kept.has(id)) };
   let next: IllustrationConfig = {
     ...config,
     elements: contents,
     textStyles: styles.current,
-    layouts: { ...config.layouts, [breakpoint]: { ...layout, items } },
+    layouts: { ...config.layouts, [breakpoint]: nextLayout },
   };
-  const kept = new Set(items.map((item) => item.id));
   for (const item of layout.items) {
     if (!kept.has(item.id)) next = removeInLayout(next, breakpoint, item.id);
   }
