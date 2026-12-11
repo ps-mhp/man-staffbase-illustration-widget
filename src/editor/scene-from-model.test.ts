@@ -146,15 +146,79 @@ describe("sceneFromModel", () => {
       },
     };
     const scene = sceneFromModel(bound, "desktop").elements;
+    // Fokus und Abstand wie beim Andocken in Excalidraw: das Ende liegt rechts auf der Kante des Fotos
+    // (Abstand mindestens 1) und an der linken unteren Ecke der Box (Fokus −1).
     expect(byId(scene, "arrow")).toMatchObject({
-      startBinding: { elementId: "photo", focus: 0, gap: 0 },
-      endBinding: { elementId: "box", focus: 0, gap: 0 },
+      startBinding: { elementId: "photo", focus: 0, gap: 1 },
+      endBinding: { elementId: "box", focus: -1, gap: 1 },
     });
     expect(byId(scene, "box").boundElements).toEqual([
       { id: "box__label", type: "text" },
       { id: "arrow", type: "arrow" },
     ]);
     expect(byId(scene, "photo").boundElements).toEqual([{ id: "arrow", type: "arrow" }]);
+  });
+
+  /** Ein Verbinder vom Foto (100,100 200×100) zur Box (400,100 100×50). */
+  const connected = (arrow: Partial<LineContent>, item: { x: number; y: number; w: number; h: number }): IllustrationConfig => ({
+    ...config,
+    elements: { ...config.elements, arrow: { ...(config.elements.arrow as LineContent), ...arrow } },
+    layouts: {
+      desktop: {
+        ...config.layouts.desktop!,
+        items: config.layouts.desktop!.items.map((candidate) =>
+          candidate.id === "arrow" ? { ...candidate, ...item, rotation: 0 } : candidate,
+        ),
+      },
+    },
+  });
+
+  it("leitet Fokus und Abstand aus den Punkten ab, damit Excalidraw das Ende beim Verschieben hält", () => {
+    const scene = sceneFromModel(
+      connected({ points: [[0, 0], [1, 0]], startBinding: "photo", endBinding: "box" }, { x: 305, y: 125, w: 90, h: 0 }),
+      "desktop",
+    ).elements;
+    expect(byId(scene, "arrow")).toMatchObject({
+      type: "arrow",
+      elbowed: false,
+      // Zielt 5 px vor der Box auf deren Mitte; am Foto 5 px rechts, auf halber Höhe der oberen Hälfte.
+      startBinding: { elementId: "photo", focus: -0.5, gap: 5 },
+      endBinding: { elementId: "box", focus: 0, gap: 5 },
+    });
+  });
+
+  it("bildet rechtwinklige Pfeile mit festen Andockpunkten ab", () => {
+    const elbow = connected(
+      {
+        points: [[0, 1], [0.5, 1], [0.5, 0], [1, 0]],
+        routing: "elbow",
+        startBinding: "photo",
+        endBinding: "box",
+      },
+      { x: 305, y: 125, w: 90, h: 25 },
+    );
+    const arrow = byId(sceneFromModel(elbow, "desktop").elements, "arrow");
+    expect(arrow).toMatchObject({
+      type: "arrow",
+      x: 305,
+      y: 150,
+      points: [[0, 0], [45, 0], [45, -25], [90, -25]],
+      elbowed: true,
+      roundness: null,
+      fixedSegments: null,
+      startIsSpecial: null,
+      endIsSpecial: null,
+      // Wie Excalidraw: der Punkt relativ zur Box der Form, Fokus und Abstand 0.
+      startBinding: { elementId: "photo", focus: 0, gap: 0, fixedPoint: [1.025, 0.5001] },
+      endBinding: { elementId: "box", focus: 0, gap: 0, fixedPoint: [-0.05, 0.5001] },
+    });
+  });
+
+  it("lässt Linien ohne `elbowed` und bindet an fehlende Ziele ohne Geometrie", () => {
+    const line = connected({ type: "line", points: [[0, 0], [1, 0]], endBinding: "weg" }, { x: 305, y: 125, w: 90, h: 0 });
+    const arrow = byId(sceneFromModel(line, "desktop").elements, "arrow");
+    expect(arrow).not.toHaveProperty("elbowed");
+    expect(arrow.endBinding).toEqual({ elementId: "weg", focus: 0, gap: 0 });
   });
 
   it("trägt Gruppen und Sperre ein, auch an Beschriftung und Linien", () => {

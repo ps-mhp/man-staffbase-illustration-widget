@@ -241,6 +241,68 @@ describe("modelFromScene", () => {
     expect((next.elements.arrow as LineContent).points).toEqual([[0, 0], [0, 1]]);
   });
 
+  /** Ein Verbinder vom Foto (100,100 200×100) zur Box (400,100 100×50). */
+  const connected = (arrow: Partial<LineContent>, item: { x: number; y: number; w: number; h: number }): IllustrationConfig => ({
+    ...config,
+    elements: { ...config.elements, arrow: { ...(config.elements.arrow as LineContent), ...arrow } },
+    layouts: {
+      desktop: {
+        ...config.layouts.desktop!,
+        items: config.layouts.desktop!.items.map((candidate) =>
+          candidate.id === "arrow" ? { ...candidate, ...item, rotation: 0 } : candidate,
+        ),
+      },
+    },
+  });
+
+  const elbowConfig = connected(
+    { points: [[0, 1], [0.5, 1], [0.5, 0], [1, 0]], routing: "elbow", startBinding: "photo", endBinding: "box" },
+    { x: 305, y: 125, w: 90, h: 25 },
+  );
+
+  it("liest rechtwinklige Pfeile samt Bindungen verlustfrei zurück", () => {
+    const once = modelFromScene(elbowConfig, "desktop", sceneOf(elbowConfig));
+    expect(once.elements.arrow).toEqual(elbowConfig.elements.arrow);
+    expect(once.layouts.desktop!.items.find((item) => item.id === "arrow")).toEqual({
+      id: "arrow",
+      x: 305,
+      y: 125,
+      w: 90,
+      h: 25,
+      rotation: 0,
+    });
+    expect(sameConfig(modelFromScene(once, "desktop", sceneOf(once)), once)).toBe(true);
+  });
+
+  it("speichert gerade Pfeile ohne `routing` und rechtwinklige Pfeile, die Excalidraw zeichnet", () => {
+    const straight = modelFromScene(config, "desktop", changed(sceneOf(config), "arrow", { elbowed: false }));
+    expect(straight.elements.arrow).not.toHaveProperty("routing");
+    const drawn = modelFromScene(config, "desktop", changed(sceneOf(config), "arrow", { elbowed: true }));
+    expect(drawn.elements.arrow).toMatchObject({ routing: "elbow" });
+    const line = connected({ type: "line" }, { x: 300, y: 140, w: 100, h: 20 });
+    expect(modelFromScene(line, "desktop", changed(sceneOf(line), "arrow", { elbowed: true })).elements.arrow).not.toHaveProperty(
+      "routing",
+    );
+  });
+
+  it("speichert die neuen Punkte, wenn Excalidraw den Verbinder einer verschobenen Form nachführt", () => {
+    const bound = connected({ points: [[0, 0], [1, 0]], startBinding: "photo", endBinding: "box" }, { x: 305, y: 125, w: 90, h: 0 });
+    // Wie nach dem Ziehen der Box um 100 px nach rechts: Excalidraw verschiebt Box, Beschriftung und Pfeilende.
+    const moved = sceneOf(bound).map((element) => {
+      if (element.id === "box" || element.id === "box__label") return { ...element, x: element.x + 100 };
+      if (element.id === "arrow") return { ...element, points: [[0, 0], [190, 0]] as [number, number][], width: 190 };
+      return element;
+    });
+    const next = modelFromScene(bound, "desktop", moved);
+    expect(next.layouts.desktop!.items.find((item) => item.id === "box")).toMatchObject({ x: 500, y: 100 });
+    expect(next.layouts.desktop!.items.find((item) => item.id === "arrow")).toMatchObject({ x: 305, y: 125, w: 190, h: 0 });
+    expect(next.elements.arrow).toMatchObject({ points: [[0, 0], [1, 0]], startBinding: "photo", endBinding: "box" });
+    // Zurück in die Szene: das Ende liegt wieder 5 px vor der Box und zielt auf ihre Mitte.
+    expect(sceneOf(next).find((element) => element.id === "arrow")).toMatchObject({
+      endBinding: { elementId: "box", focus: 0, gap: 5 },
+    });
+  });
+
   it("hält Bindungen zu ausgeblendeten Zielen", () => {
     const bound: IllustrationConfig = {
       ...createLayoutFrom(config, "mobile"),

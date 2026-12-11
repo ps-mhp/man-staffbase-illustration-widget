@@ -65,6 +65,8 @@ export interface SceneInput {
   endArrowhead?: string | null;
   startBinding?: { elementId: string } | null;
   endBinding?: { elementId: string } | null;
+  /** Nur Pfeile: rechtwinklig geführt. */
+  elbowed?: boolean;
   fileId?: string | null;
 }
 
@@ -303,6 +305,8 @@ function lineFrom(
     ...(element.endArrowhead != null ? { endArrow: true } : {}),
     ...(startBinding !== undefined ? { startBinding } : {}),
     ...(endBinding !== undefined ? { endBinding } : {}),
+    // Gerade bleibt ohne Wert, damit alte Konfigurationen gleich bleiben.
+    ...(element.type === "arrow" && element.elbowed === true ? { routing: "elbow" as const } : {}),
   };
   return { content, item: { id: element.id, x: round2(minX), y: round2(minY), w, h, rotation: 0, ...membershipOf(element) } };
 }

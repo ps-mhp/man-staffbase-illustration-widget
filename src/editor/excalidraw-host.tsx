@@ -140,7 +140,8 @@ const LOCKED_BY_HOST: ReadonlySet<string> = new Set([CANVAS_ID, BG_IMAGE_ID]);
  * Was Excalidraws Eigenschaften erlauben, das Modell aber nicht speichert,
  * zurück auf das, was die Seite zeichnet. Ecken nur an Rechtecken,
  * gestrichelt nur an Linien und Pfeilen (gepunktet zeichnet die Seite gestrichelt).
- * Gruppen und Sperre speichert das Modell (`LayoutItem`).
+ * Gruppen und Sperre speichert das Modell (`LayoutItem`), rechtwinklige
+ * Pfeile (`elbowed`) `LineContent.routing`.
  */
 function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown> {
   const updates: Record<string, unknown> = {};
@@ -154,7 +155,6 @@ function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown>
   }
   if (element.roundness !== null && element.type !== "rectangle") updates.roundness = null;
   if (element.type === "image" && element.crop !== null) updates.crop = null;
-  if ("elbowed" in element && element.elbowed) updates.elbowed = false;
   if (element.type === "line" || element.type === "arrow") {
     if (element.strokeStyle === "dotted") updates.strokeStyle = "dashed";
     if (element.startArrowhead !== null && element.startArrowhead !== ARROWHEAD) updates.startArrowhead = ARROWHEAD;

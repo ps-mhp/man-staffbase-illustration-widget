@@ -22,6 +22,7 @@
 import { round2 } from "../model/round";
 import {
   Breakpoint,
+  ElementContent,
   IconContent,
   IllustrationConfig,
   ImageContent,
@@ -31,6 +32,7 @@ import {
   ShapeContent,
   TextContent,
 } from "../model/types";
+import { BindTarget, fixedPointBindingOf, pointBindingOf } from "./scene-binding";
 import { IconFile, iconCustomData, iconFileOf } from "./scene-icon";
 import { TextStyles, editorText, lineHeightOf, shownColor, styleOf } from "./scene-text";
 
@@ -213,10 +215,57 @@ function shapeElements(item: LayoutItem, content: ShapeContent, styles: TextStyl
   ];
 }
 
-const bindingOf = (id: string | undefined): Record<string, unknown> | null =>
-  id === undefined ? null : { elementId: id, focus: 0, gap: 0 };
+/** Excalidraws Elementart, an die ein Verbinder andocken kann; Icons sind Bilder. */
+const BIND_TYPE: Readonly<Partial<Record<ElementContent["type"], string>>> = {
+  text: "text",
+  rect: "rectangle",
+  ellipse: "ellipse",
+  diamond: "diamond",
+  image: "image",
+  icon: "image",
+};
 
-function lineElement(item: LayoutItem, content: LineContent): SceneElement {
+/** Die Formen des Layouts, an die Verbinder andocken, mit ihrer Lage in der Szene. */
+function bindTargets(config: IllustrationConfig, items: readonly LayoutItem[]): Map<string, BindTarget> {
+  const targets = new Map<string, BindTarget>();
+  for (const item of items) {
+    const type = BIND_TYPE[config.elements[item.id]?.type ?? "line"];
+    if (type === undefined) continue;
+    targets.set(item.id, { type, x: item.x, y: item.y, width: item.w, height: item.h, angle: toRadians(item.rotation) });
+  }
+  return targets;
+}
+
+/**
+ * Bindung eines Endes: wie der Verbinder auf die Form zielt, aus seinen
+ * Punkten gerechnet (`scene-binding.ts`). Fehlt das Ziel in der Szene,
+ * entfernt `restoreElements` die Bindung ohnehin.
+ */
+function bindingAt(
+  id: string | undefined,
+  edge: Point,
+  adjacent: Point,
+  elbow: boolean,
+  targets: ReadonlyMap<string, BindTarget>,
+): Record<string, unknown> | null {
+  if (id === undefined) return null;
+  const target = targets.get(id);
+  if (target === undefined) return { elementId: id, focus: 0, gap: 0 };
+  return { ...(elbow ? fixedPointBindingOf(id, target, edge) : pointBindingOf(id, target, edge, adjacent)) };
+}
+
+/**
+ * Rechtwinklige Pfeile wie Excalidraw `elbowed`. Ohne `fixedSegments`: die
+ * Punkte stehen fest, bis Excalidraw den Pfeil neu führt (etwa beim
+ * Verschieben einer angedockten Form). Linien kennen keinen Verlauf.
+ */
+function routingFields(content: LineContent): Record<string, unknown> {
+  if (content.type !== "arrow") return {};
+  if (content.routing !== "elbow") return { elbowed: false };
+  return { elbowed: true, fixedSegments: null, startIsSpecial: null, endIsSpecial: null };
+}
+
+function lineElement(item: LayoutItem, content: LineContent, targets: ReadonlyMap<string, BindTarget>): SceneElement {
   const center: Point = [item.x + item.w / 2, item.y + item.h / 2];
   const absolute = content.points.map(([px, py]) =>
     rotatePoint([item.x + px * item.w, item.y + py * item.h], center, item.rotation),
@@ -225,6 +274,11 @@ function lineElement(item: LayoutItem, content: LineContent): SceneElement {
   const points = absolute.map(([x, y]): Point => [round2(x - x0), round2(y - y0)]);
   const xs = points.map((point) => point[0]);
   const ys = points.map((point) => point[1]);
+  // Die Enden so, wie Excalidraw sie sieht: Ursprung plus gerundeter Punkt.
+  const global = points.map(([x, y]): Point => [round2(x0) + x, round2(y0) + y]);
+  const first = global[0] ?? [round2(x0), round2(y0)];
+  const last = global.at(-1) ?? first;
+  const elbow = content.type === "arrow" && content.routing === "elbow";
   return {
     ...common(
       item.id,
@@ -245,8 +299,9 @@ function lineElement(item: LayoutItem, content: LineContent): SceneElement {
     lastCommittedPoint: null,
     startArrowhead: content.startArrow ? "triangle" : null,
     endArrowhead: content.endArrow ? "triangle" : null,
-    startBinding: bindingOf(content.startBinding),
-    endBinding: bindingOf(content.endBinding),
+    startBinding: bindingAt(content.startBinding, first, global[1] ?? first, elbow, targets),
+    endBinding: bindingAt(content.endBinding, last, global.at(-2) ?? last, elbow, targets),
+    ...routingFields(content),
   };
 }
 
@@ -295,6 +350,7 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
     urls.add(backgroundImage);
   }
 
+  const targets = bindTargets(config, layout.items);
   const arrowsTo = new Map<string, string[]>();
   for (const item of layout.items) {
     const content = config.elements[item.id];
@@ -339,7 +395,7 @@ export function sceneFromModel(config: IllustrationConfig, breakpoint: Breakpoin
         break;
       case "line":
       case "arrow":
-        elements.push(lineElement(item, content));
+        elements.push(lineElement(item, content, targets));
         break;
       case "image": {
         const image: ImageContent = content;

@@ -15,7 +15,7 @@ import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 
 import { SAMPLE_ICON, iconSampleConfig, sampleConfig } from "../model/config.testing";
-import { IllustrationConfig, TextContent } from "../model/types";
+import { IllustrationConfig, LineContent, TextContent } from "../model/types";
 import { setCanvasSize } from "./editor-ops";
 import { CANVAS_ID, SceneElement, sceneFromModel } from "./scene-from-model";
 import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
@@ -257,7 +257,7 @@ describe("ExcalidrawCanvas", () => {
         box: { opacity: 50, fillStyle: "hachure", roughness: 1, link: "https://x.example", strokeStyle: "dashed" },
         // Etwa „Alle entsperren“ aus Excalidraws Kontextmenü: die Fläche sperrt der Host wieder.
         [CANVAS_ID]: { locked: false, groupIds: ["g"] },
-        arrow: { roundness: { type: 2 }, elbowed: true, endArrowhead: "dot", strokeStyle: "dotted" },
+        arrow: { roundness: { type: 2 }, endArrowhead: "dot", strokeStyle: "dotted" },
         photo: { crop: { x: 0, y: 0, width: 1, height: 1, naturalWidth: 1, naturalHeight: 1 }, roundness: { type: 3 } },
       };
       const update = changes[element.id];
@@ -275,7 +275,7 @@ describe("ExcalidrawCanvas", () => {
       strokeStyle: "solid",
       roundness: { type: 3, value: 4 },
     });
-    expect(byId("arrow")).toMatchObject({ roundness: null, elbowed: false, endArrowhead: "triangle", strokeStyle: "dashed" });
+    expect(byId("arrow")).toMatchObject({ roundness: null, endArrowhead: "triangle", strokeStyle: "dashed" });
     expect(byId("photo")).toMatchObject({ crop: null, roundness: null });
     expect(byId(CANVAS_ID)).toMatchObject({ locked: true, groupIds: [] });
     expect(onChange).not.toHaveBeenCalled();
@@ -304,6 +304,60 @@ describe("ExcalidrawCanvas", () => {
     sceneChange(edited(config, "arrow", { strokeStyle: "dashed", startArrowhead: "triangle" }));
     expect(mockApi.updateScene).not.toHaveBeenCalled();
     expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.arrow).toMatchObject({ dashed: true, startArrow: true, endArrow: true });
+  });
+
+  /** Ein rechtwinkliger Pfeil vom Foto (100,100 200×100) zur Box (400,100 100×50). */
+  const elbowConfig = (): IllustrationConfig => {
+    const config = sampleConfig();
+    return {
+      ...config,
+      elements: {
+        ...config.elements,
+        arrow: {
+          ...(config.elements.arrow as LineContent),
+          points: [[0, 1], [0.5, 1], [0.5, 0], [1, 0]],
+          routing: "elbow",
+          startBinding: "photo",
+          endBinding: "box",
+        },
+      },
+      layouts: {
+        desktop: {
+          ...config.layouts.desktop!,
+          items: config.layouts.desktop!.items.map((item) =>
+            item.id === "arrow" ? { ...item, x: 305, y: 125, w: 90, h: 25 } : item,
+          ),
+        },
+      },
+    };
+  };
+
+  it("lässt rechtwinklige Pfeile stehen und meldet sie als Modell", () => {
+    const config = sampleConfig();
+    const { onChange } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(edited(config, "arrow", { elbowed: true, fixedSegments: null, startIsSpecial: null, endIsSpecial: null }));
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+    expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.arrow).toMatchObject({ routing: "elbow" });
+  });
+
+  it("spielt rechtwinklige Pfeile mit festen Andockpunkten ein, ohne danach zurückzumelden", () => {
+    const config = sampleConfig();
+    const { onChange, rerender } = setup(config);
+    const elbow = elbowConfig();
+    rerender(elbow);
+    const pushed = (mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[] }).elements;
+    expect(pushed.find((element) => element.id === "arrow")).toMatchObject({
+      elbowed: true,
+      points: [[0, 0], [45, 0], [45, -25], [90, -25]],
+      startBinding: { elementId: "photo", fixedPoint: [1.025, 0.5001] },
+      endBinding: { elementId: "box", fixedPoint: [-0.05, 0.5001] },
+    });
+    // Excalidraw meldet die eingespielte Szene zurück; danach bewegt der Nutzer etwas anderes nicht.
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(pushed.map((element) => ({ ...element, version: Number(element.version ?? 1) + 1 })));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(mockApi.updateScene).toHaveBeenCalledTimes(1);
   });
 
   it("nimmt ein gelöschtes Bild nach Rückgängig wieder auf, statt es als fremd zu entfernen", () => {
