@@ -24,7 +24,6 @@ import { startWidget } from "@shared/dev-mode/start-widget";
 import { getTranslationRegistry } from "@shared/translation/registry";
 
 import { configurationSchema, ILLUSTRATION_ATTRIBUTE, uiSchema } from "./configuration-schema";
-import { startSpikeDialog } from "./editor/spike-dialog";
 import { IllustrationWidget, IllustrationWidgetProps } from "./illustration-widget";
 import { ILLUSTRATION_WIDGET_TAG } from "./model/config";
 import { illustrationTranslationProvider } from "./translation-provider";
@@ -80,7 +79,6 @@ if (typeof window.defineBlock === "function") {
     name: ILLUSTRATION_WIDGET_TAG,
     version: pkg.version,
     register: () => {
-      startSpikeDialog();
       getTranslationRegistry().register(illustrationTranslationProvider);
       window.defineBlock(externalBlockDefinition);
     },
