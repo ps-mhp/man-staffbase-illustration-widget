@@ -128,6 +128,37 @@ describe("importIdml mit Optionen", () => {
   });
 });
 
+describe("importIdml mit zwei Druckbögen", () => {
+  const files = fixtureFiles();
+  files["Spreads/Spread_s2.xml"] = spreadXml(
+    `<Rectangle Self="canvas2" ItemLayer="L1" FillColor="Color/MAN-Rot" StrokeColor="Swatch/None" ItemTransform="1 0 0 1 0 0">${geometry([[0, 0], [0, 100], [200, 100], [200, 0]])}</Rectangle>`,
+  ).replace('Self="s1"', 'Self="s2"');
+  files["designmap.xml"] = files["designmap.xml"]!.replace(
+    `<idPkg:Spread src="${FIXTURE_SPREAD_PATH}"/>`,
+    `<idPkg:Spread src="${FIXTURE_SPREAD_PATH}"/>\n<idPkg:Spread src="Spreads/Spread_s2.xml"/>`,
+  );
+  const bytes = zipIdml(files);
+
+  it("warnt ohne Wahl vor mehreren Druckbögen und nimmt den größten", () => {
+    const result = importIdml(bytes);
+    expect(result.config.layouts.desktop).toMatchObject({ width: 1000, height: 500 });
+    expect(result.warnings).toContain("2 Druckbögen enthalten eine Zeichenfläche; übernommen wird der mit der größten.");
+  });
+
+  it("schweigt, wenn die gewählte Fläche gefunden wird", () => {
+    const result = importIdml(bytes, { canvasId: "canvas2" });
+    expect(result.config.layouts.desktop).toMatchObject({ width: 200, height: 100 });
+    expect(result.canvasCandidates).toEqual(["canvas2"]);
+    expect(result.warnings.filter((warning) => warning.includes("Druckbögen") || warning.includes("nicht gefunden"))).toEqual([]);
+  });
+
+  it("meldet eine unbekannte Fläche", () => {
+    const result = importIdml(bytes, { canvasId: "nope" });
+    expect(result.config.layouts.desktop).toMatchObject({ width: 1000, height: 500 });
+    expect(result.warnings).toContain("Zeichenfläche „nope“ nicht gefunden; übernommen wird die größte.");
+  });
+});
+
 /**
  * Prüft den echten Testfall, der nicht im Repo liegt (interne MAN-Inhalte):
  * ILLUSTRATION_IDML=~/Downloads/LI-Ionen-Batterien.idml npm test -- src/widgets/illustration-widget/src/idml/import.test.ts

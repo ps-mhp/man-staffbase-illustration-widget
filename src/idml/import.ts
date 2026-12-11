@@ -58,7 +58,7 @@ function unionOf(boxes: Box[]): Box {
 
 const area = (shape: RawShape | undefined): number => (shape === undefined ? 0 : shape.frame.w * shape.frame.h);
 
-const keyOf = (fileName: string): string => fileName.replace(/\.[^.]+$/, "");
+export const keyOf = (fileName: string): string => fileName.replace(/\.[^.]+$/, "");
 
 function plural(count: number, singular: string, pluralForm: string): string {
   return `${count} ${count === 1 ? singular : pluralForm}`;
@@ -86,7 +86,13 @@ export function importIdml(bytes: Uint8Array, options: ImportOptions = {}): Impo
   if (spreads.length === 0) throw new IdmlError("Die IDML-Datei enthält keine sichtbaren Objekte.");
 
   const withCanvas = spreads.filter((spread) => spread.candidates.length > 0);
-  if (withCanvas.length > 1) {
+  const matched =
+    options.canvasId !== undefined &&
+    spreads.some((spread) => spread.candidates.some((candidate) => candidate.self === options.canvasId));
+  if (options.canvasId !== undefined && !matched) {
+    warnings.push(`Zeichenfläche „${options.canvasId}“ nicht gefunden; übernommen wird die größte.`);
+  }
+  if (withCanvas.length > 1 && !matched) {
     warnings.push(`${withCanvas.length} Druckbögen enthalten eine Zeichenfläche; übernommen wird der mit der größten.`);
   }
   const chosen =

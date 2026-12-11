@@ -70,16 +70,20 @@ export function readStory(story: Element, ctx: StyleContext): StoryText {
       const charAttrs = ctx.characterStyle(characterRange.getAttribute("AppliedCharacterStyle") ?? "");
       const color = ctx.swatch(characterRange.getAttribute("FillColor") ?? charAttrs.FillColor);
       const bold = /bold/i.test(characterRange.getAttribute("FontStyle") ?? charAttrs.FontStyle ?? "");
+      const runOf = (node: Element): Run => ({
+        text: (node.textContent ?? "").replace(/\u2028/g, "\n"),
+        ...(color !== undefined ? { color } : {}),
+        ...(bold ? { bold: true } : {}),
+      });
       // Nur direkte Kinder: `Content` in Note, Footnote, Table oder XMLElement gehört nicht zum Fließtext.
+      // Ein Hyperlink umschließt Fließtext; auch dort zählen nur seine direkten `Content`-Kinder.
       for (const node of childElements(characterRange)) {
         if (node.tagName === "Br") {
           close();
         } else if (node.tagName === "Content") {
-          addRun(runs, {
-            text: (node.textContent ?? "").replace(/\u2028/g, "\n"),
-            ...(color !== undefined ? { color } : {}),
-            ...(bold ? { bold: true } : {}),
-          });
+          addRun(runs, runOf(node));
+        } else if (node.tagName === "HyperlinkTextSource") {
+          for (const inner of childElements(node, "Content")) addRun(runs, runOf(inner));
         }
       }
     }

@@ -11,6 +11,7 @@
  * limitations under the License.
  */
 
+import { paragraphText } from "../model/text";
 import { fixtureIdml, fixtureMarkup, storyElement } from "./fixture.testing";
 import { readIdml } from "./package";
 import { readStory } from "./stories";
@@ -59,5 +60,10 @@ describe("readStory", () => {
   it("behält leere Absätze zwischen Text", () => {
     const story = readStory(storyElement(psr("Text", csr(`${content("a")}<Br/><Br/>${content("b")}`))), ctx);
     expect(story.paragraphs.map((p) => p.runs.length)).toEqual([1, 0, 1]);
+  });
+  it("übernimmt den Text in Hyperlinks, aber nur deren direkte Content-Kinder", () => {
+    const link = `<HyperlinkTextSource Self="h1">${content("Link")}<Note>${content("Notiz")}</Note></HyperlinkTextSource>`;
+    const story = readStory(storyElement(psr("Text", csr(`${content("a")}${link}${content("b")}`))), ctx);
+    expect(story.paragraphs.map(paragraphText)).toEqual(["aLinkb"]);
   });
 });
