@@ -94,8 +94,8 @@ describe("Dateien vom Rechner", () => {
   it("ordnet Bilder den Verknüpfungen zu und trennt die unpassenden ab", () => {
     const result = matchImages(fixture.unresolvedLinks, ["eMob Laden.png", "Anderes.png", "legende.svg"].map(named));
     expect(result.matched).toEqual([
-      { link: { key: "eMob Laden", fileName: "eMob Laden.ai" }, file: named("eMob Laden.png") },
-      { link: { key: "Legende", fileName: "Legende.png" }, file: named("legende.svg") },
+      { link: { key: "eMob Laden", fileName: "eMob Laden.ai" }, file: named("eMob Laden.png"), candidates: [named("eMob Laden.png")] },
+      { link: { key: "Legende", fileName: "Legende.png" }, file: named("legende.svg"), candidates: [named("legende.svg")] },
     ]);
     expect(result.unmatched).toEqual([named("Anderes.png")]);
   });
@@ -108,6 +108,13 @@ describe("Dateien vom Rechner", () => {
     expect(pick(["Motiv.pdf", "Motiv.webp"])).toEqual(["Motiv.webp"]);
     expect(pick(["Motiv.pdf"])).toEqual(["Motiv.pdf"]);
     expect(pick(["Foto.pdf", "Foto.jpg"])).toEqual(["Foto.jpg"]);
+  });
+
+  it("hält alle passenden Dateien in Rangfolge als Ersatz bereit", () => {
+    const links = [{ key: "Motiv", fileName: "Motiv.ai" }];
+    const result = matchImages(links, ["Motiv.png", "motiv.AI", "Motiv.svg", "Motiv.jpg"].map(named));
+    expect(result.matched[0].candidates.map((file) => file.name)).toEqual(["motiv.AI", "Motiv.svg", "Motiv.jpg", "Motiv.png"]);
+    expect(result.matched[0].file).toBe(result.matched[0].candidates[0]);
   });
 
   it("nimmt bei gleichem Rang das letzte passende Bild", () => {

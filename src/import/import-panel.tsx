@@ -29,7 +29,7 @@ import { PickedMedia } from "@shared/media/media-picker";
 import { messageOf, pickMedia } from "@shared/media/media-picker-model";
 import { useMediaDrop } from "@shared/media/use-media-drop";
 
-import { PickImage } from "../editor/settings-panel";
+import { PickImage, vectorMediaAdapter } from "../editor/image-slot";
 import { ImportResult, UnresolvedLink, importIdml } from "../idml/import";
 import { IllustrationConfig } from "../model/types";
 import { droppedFiles, hasFiles } from "./dropped-files";
@@ -42,7 +42,6 @@ import {
   imageFrameWidths,
   importErrorMessage,
   isIdmlFile,
-  isUnsupportedLink,
   isVectorFile,
   matchImages,
   matchUpload,
@@ -81,8 +80,6 @@ interface Assigned {
 /** Eine Datei vom Rechner je Verknüpfung: wird umgewandelt, hochgeladen oder ist gescheitert. */
 type Upload = { busy: true; step: "convert" | "upload" } | { busy: false; error: string };
 
-/** Die Mediathek-Leiste zeigt nur Bilder; .ai-Dateien dort lassen sich nicht wählen. */
-export const AI_MEDIA_HINT = "Mediathek zeigt nur Bilder – .ai hier per Datei wählen";
 const WAITING_HINT = "Die Grafiken werden zugeordnet, sobald eine IDML-Datei geladen ist.";
 
 const sizeTexts = (preview: ImportResult): Record<string, string> =>
@@ -151,32 +148,87 @@ export function ImportPanel({
     setImages((current) => ({ ...current, [key]: { url: media.url, fileName: media.fileName } }));
   };
 
-  /** Wandelt .ai/.pdf um, lädt hoch und ordnet zu. */
-  const uploadFor = async (link: UnresolvedLink, file: File): Promise<void> => {
+  /** Beginnt einen Upload für die Verknüpfung; liefert, ob er noch der jüngste ist. */
+  const startUpload = (key: string): (() => boolean) => {
     const token = {};
-    const current = (): boolean => uploadTokens.current[link.key] === token;
-    const vector = isVectorFile(file);
-    uploadTokens.current[link.key] = token;
-    setUploads((all) => ({ ...all, [link.key]: { busy: true, step: vector ? "convert" : "upload" } }));
-    try {
-      let image = file;
-      if (vector) {
-        image = await convertVector(file, widthsRef.current[link.key]);
-        if (!current()) return;
-        setUploads((all) => ({ ...all, [link.key]: { busy: true, step: "upload" } }));
-      }
-      const media = await pickMedia(client, await client.uploadMedia(withImageType(image)), true);
-      if (current()) assign(link.key, media);
-    } catch (err) {
-      if (!current()) return;
-      const error =
-        err instanceof VectorImageError ? err.message : messageOf(err, `„${file.name}“ konnte nicht hochgeladen werden.`);
-      setUploads((all) => ({ ...all, [link.key]: { busy: false, error } }));
-    }
+    uploadTokens.current[key] = token;
+    return () => uploadTokens.current[key] === token;
   };
+
+  const setUpload = (key: string, upload: Upload): void => setUploads((all) => ({ ...all, [key]: upload }));
+
+  /** Wandelt .ai/.pdf um, lädt hoch und ordnet zu; scheitert eine Umwandlung, kommt der nächste Kandidat. */
+  const uploadFor = async (link: UnresolvedLink, candidates: readonly File[]): Promise<void> => {
+    const current = startUpload(link.key);
+    let error = "";
+    for (const file of candidates) {
+      const vector = isVectorFile(file);
+      setUpload(link.key, { busy: true, step: vector ? "convert" : "upload" });
+      try {
+        let image = file;
+        if (vector) {
+          image = await convertVector(file, widthsRef.current[link.key]);
+          if (!current()) return;
+          setUpload(link.key, { busy: true, step: "upload" });
+        }
+        const media = await pickMedia(client, await client.uploadMedia(withImageType(image)), true);
+        if (current()) assign(link.key, media);
+        return;
+      } catch (err) {
+        if (!current()) return;
+        if (err instanceof VectorImageError) {
+          error = err.message;
+          continue;
+        }
+        error = messageOf(err, `„${file.name}“ konnte nicht hochgeladen werden.`);
+        break;
+      }
+    }
+    setUpload(link.key, { busy: false, error });
+  };
+
+  /** Ein Bild aus der Mediathek; eine .ai/.pdf wandelt `pick` um und meldet hierher. */
+  const pickFor = (link: UnresolvedLink): void => {
+    const current = startUpload(link.key);
+    const ifCurrent =
+      <T,>(apply: (value: T) => void) =>
+      (value: T): void => {
+        if (current()) apply(value);
+      };
+    pick(
+      `Bild für „${link.fileName}“`,
+      ifCurrent((media: PickedMedia) => assign(link.key, media)),
+      {
+        frameWidth: widthsRef.current[link.key],
+        onStep: ifCurrent((step: "convert" | "upload") => setUpload(link.key, { busy: true, step })),
+        onError: ifCurrent((error: string) => setUpload(link.key, { busy: false, error })),
+      },
+    );
+  };
+
+  /** Eine abgelegte .ai/.pdf: umwandeln in Breite und mit Fortschritt der Verknüpfung, zu der sie passt. */
+  const linkOfMedia = (fileName: string): UnresolvedLink | undefined =>
+    linksRef.current === null ? undefined : matchUpload(linksRef.current, fileName);
+  const dropAdapter = vectorMediaAdapter(client, {
+    frameWidth: (item) => {
+      const link = linkOfMedia(item.fileName);
+      return link === undefined ? undefined : widthsRef.current[link.key];
+    },
+    onStep: (step, item) => {
+      const link = linkOfMedia(item.fileName);
+      if (link !== undefined) setUpload(link.key, { busy: true, step });
+    },
+    // Die Meldung steht schon unter der Liste (`drop.error`).
+    onError: (_message, item) => {
+      const link = linkOfMedia(item.fileName);
+      if (link !== undefined) forgetUpload(link.key);
+    },
+    convert: convertVector,
+  });
 
   const drop = useMediaDrop({
     client,
+    adapter: dropAdapter,
     disabled: loaded === null,
     onPick: (media) => {
       const link = loaded === null ? undefined : matchUpload(loaded.preview.unresolvedLinks, media.fileName);
@@ -238,7 +290,7 @@ export function ImportPanel({
     const strays = [...new Set(unmatched.filter((file) => !isVectorFile(file)).map((file) => file.name))];
     if (strays.length > 0) notes.push(`Nicht zugeordnet: ${strays.join(", ")}`);
     setFileNotes(notes);
-    for (const { link, file } of matched) void uploadFor(link, file);
+    for (const { link, candidates: files } of matched) void uploadFor(link, files);
   };
 
   const fileDrop = {
@@ -320,7 +372,7 @@ export function ImportPanel({
       );
     }
     if (upload?.busy === false) return <span className="illustration-import__error">{upload.error}</span>;
-    return isUnsupportedLink(link.fileName) ? <span className="illustration-import__hint">{AI_MEDIA_HINT}</span> : null;
+    return null;
   };
 
   return (
@@ -443,7 +495,7 @@ export function ImportPanel({
                         variant="ghost"
                         size="sm"
                         aria-label={`Bild für „${link.fileName}“ aus der Mediathek wählen`}
-                        onClick={() => pick(`Bild für „${link.fileName}“`, (media) => assign(link.key, media))}
+                        onClick={() => pickFor(link)}
                       >
                         Aus Mediathek
                       </Button>
@@ -458,7 +510,7 @@ export function ImportPanel({
                       aria-label={`Datei für „${link.fileName}“`}
                       onChange={(event) => {
                         const [file] = takeInput(event);
-                        if (file !== undefined) void uploadFor(link, file);
+                        if (file !== undefined) void uploadFor(link, [file]);
                       }}
                     />
                   </li>

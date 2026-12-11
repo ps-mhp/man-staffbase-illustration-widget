@@ -22,12 +22,12 @@ import { Button } from "@man/config-ui/primitives/button";
 import { Input } from "@man/config-ui/primitives/input";
 import { Textarea } from "@man/config-ui/primitives/textarea";
 import { ColorTool } from "@man/config-ui/toolbar/color-tool";
-import { PickedMedia } from "@shared/media/media-picker";
 
 import { adoptFromBase, hiddenIn, pendingFromBase, showIn } from "../model/layout-ops";
 import { round2 } from "../model/round";
 import { Breakpoint, IllustrationConfig } from "../model/types";
 import { ILLUSTRATION_PALETTE, usedColors } from "./color-tools";
+import type { PickImage } from "./image-slot";
 import {
   BREAKPOINT_LABEL,
   ConfigUpdate,
@@ -39,7 +39,15 @@ import {
   setStyleSize,
 } from "./editor-ops";
 
-export type PickImage = (title: string, onPick: (media: PickedMedia) => void) => void;
+export type { PickImage };
+
+/** Breiteste Stelle, an der ein Bild steht: Zielgröße beim Umwandeln einer .ai. */
+const frameWidthOf = (config: IllustrationConfig, id: string): number | undefined => {
+  const widths = Object.values(config.layouts).flatMap((layout) =>
+    (layout?.items ?? []).filter((item) => item.id === id).map((item) => item.w),
+  );
+  return widths.length === 0 ? undefined : Math.max(...widths);
+};
 
 export interface SettingsPanelProps {
   config: IllustrationConfig;
@@ -193,7 +201,11 @@ export function SettingsPanel({ config, breakpoint, update, pickImage }: Setting
                     variant="outline"
                     size="xs"
                     aria-label={`${label}: Datei wählen`}
-                    onClick={() => pickImage(label, (media) => update((current) => setImageSrc(current, id, media.url)))}
+                    onClick={() =>
+                      pickImage(label, (media) => update((current) => setImageSrc(current, id, media.url)), {
+                        frameWidth: frameWidthOf(config, id),
+                      })
+                    }
                   >
                     Datei wählen
                   </Button>

@@ -94,7 +94,8 @@ export function sortImportFiles<F extends { name: string }>(files: readonly F[])
 }
 
 export interface ImageMatches<F extends { name: string }> {
-  matched: { link: UnresolvedLink; file: F }[];
+  /** `file` ist der beste Kandidat; `candidates` alle passenden, bester zuerst – Ersatz, falls einer scheitert. */
+  matched: { link: UnresolvedLink; file: F; candidates: F[] }[];
   unmatched: F[];
 }
 
@@ -114,22 +115,24 @@ export function matchImages<F extends { name: string }>(
   links: readonly UnresolvedLink[],
   images: readonly F[],
 ): ImageMatches<F> {
-  const byKey = new Map<string, { link: UnresolvedLink; file: F; rank: number }>();
+  const byKey = new Map<string, { link: UnresolvedLink; files: { file: F; rank: number; order: number }[] }>();
   const unmatched: F[] = [];
-  for (const file of images) {
+  images.forEach((file, order) => {
     const link = matchUpload(links, file.name);
     if (link === undefined) {
       unmatched.push(file);
-      continue;
+      return;
     }
-    const rank = rankOf(link, file.name);
-    const best = byKey.get(link.key);
-    if (best === undefined || rank <= best.rank) byKey.set(link.key, { link, file, rank });
-  }
+    const entry = byKey.get(link.key) ?? { link, files: [] };
+    entry.files.push({ file, rank: rankOf(link, file.name), order });
+    byKey.set(link.key, entry);
+  });
   return {
     matched: links.flatMap((link) => {
       const match = byKey.get(link.key);
-      return match === undefined ? [] : [{ link: match.link, file: match.file }];
+      if (match === undefined) return [];
+      const candidates = [...match.files].sort((a, b) => a.rank - b.rank || b.order - a.order).map(({ file }) => file);
+      return [{ link: match.link, file: candidates[0], candidates }];
     }),
     unmatched,
   };

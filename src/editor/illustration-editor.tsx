@@ -51,7 +51,8 @@ import {
   withBlankCanvas,
 } from "./editor-ops";
 import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
-import { PickImage, SettingsPanel } from "./settings-panel";
+import { useImageSlotPicker } from "./image-slot";
+import { SettingsPanel } from "./settings-panel";
 
 export { IllustrationEditorHelp } from "./illustration-editor-help";
 
@@ -106,12 +107,13 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const shown = hasLayout(value, tab);
 
-  const pickImage = useCallback<PickImage>((title, onPick) => openMedia({ title, onSelect: onPick }), [openMedia]);
+  const slots = useImageSlotPicker(client, openMedia);
+  const { pickImage } = slots;
   const insertImage = useCallback(
     (media: PickedMedia) => update((current) => addImage(current, tab, media, newElementId())),
     [update, tab],
   );
-  const drop = useMediaDrop({ client, onPick: insertImage, disabled: !shown });
+  const drop = useMediaDrop({ client, adapter: slots.adapter, onPick: insertImage, disabled: !shown });
 
   const switchTab = (next: Breakpoint): void => {
     apiRef.current = null;
@@ -248,12 +250,17 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
                 variant="outline"
                 size="sm"
                 disabled={!shown}
-                onClick={() => openMedia({ title: "Bild einfügen", onSelect: insertImage })}
+                onClick={() => pickImage("Bild einfügen", insertImage)}
               >
                 Bild einfügen
               </Button>
             </div>
           </ToolTabs>
+          {slots.status !== null && (
+            <p role="status" className="illustration-editor__status">
+              {slots.status}
+            </p>
+          )}
           {foreign > 0 && (
             <Note tone="warning" data-testid="illustration-foreign-images">
               <span className="illustration-editor__note-text">

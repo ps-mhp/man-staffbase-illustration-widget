@@ -44,6 +44,7 @@ beforeEach(() => {
   mockPdfjs.getDocument.mockReset();
   mockPdfjs.render.mockReset();
   mockPdfjs.destroy.mockReset();
+  mockPdfjs.destroy.mockResolvedValue(undefined);
   mockPdfjs.getDocument.mockImplementation(() => {
     // Der Worker läuft im Hauptthread: er muss geladen sein, bevor pdf.js ein Dokument öffnet.
     expect(mockPdfjs.workerLoaded).toBe(true);
@@ -126,5 +127,20 @@ describe("vectorToPng", () => {
   it("meldet ein leeres Bild als Fehler", async () => {
     jest.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback: BlobCallback) => callback(null));
     await expect(vectorToPng(pdfFile(), 200)).rejects.toBeInstanceOf(VectorImageError);
+  });
+
+  it("meldet Lesefehler und nicht ladbares pdf.js mit dem Hinweis", async () => {
+    await expect(vectorToPng(pdfFile(), 200, () => Promise.reject(new Error("NotReadableError")))).rejects.toEqual(
+      new VectorImageError(VECTOR_HINT),
+    );
+    mockPdfjs.getDocument.mockImplementation(() => {
+      throw new Error("ChunkLoadError");
+    });
+    await expect(vectorToPng(pdfFile(), 200)).rejects.toEqual(new VectorImageError(VECTOR_HINT));
+  });
+
+  it("liefert das PNG, auch wenn das Aufräumen von pdf.js scheitert", async () => {
+    mockPdfjs.destroy.mockRejectedValue(new Error("destroyed"));
+    await expect(vectorToPng(pdfFile(), 200)).resolves.toMatchObject({ name: "eMob Laden.png" });
   });
 });

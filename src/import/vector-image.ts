@@ -77,14 +77,8 @@ function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
 
 const pngName = (fileName: string): string => `${fileName.replace(/\.[^.]+$/, "")}.png`;
 
-/** Rendert Seite 1 der Datei transparent als PNG; scheitert mit `VectorImageError`. */
-export async function vectorToPng(
-  file: File,
-  frameWidth: number | undefined,
-  readFile: (file: File) => Promise<Uint8Array> = readFileBytes,
-): Promise<File> {
-  const bytes = await readFile(file);
-  if (!isPdfHeader(bytes)) throw new VectorImageError();
+/** Rendert Seite 1 einer PDF-Datei transparent in ein PNG. */
+async function renderFirstPage(bytes: Uint8Array, fileName: string, frameWidth: number | undefined): Promise<File> {
   const { getDocument } = await loadPdfjs();
   const task = getDocument({ data: bytes });
   try {
@@ -101,10 +95,26 @@ export async function vectorToPng(
     if (canvasContext === null) throw new VectorImageError();
     await page.render({ canvas: null, canvasContext, viewport, background: "rgba(0,0,0,0)" }).promise;
     const png = await canvasToPng(canvas);
-    return new File([png], pngName(file.name), { type: "image/png" });
+    return new File([png], pngName(fileName), { type: "image/png" });
+  } finally {
+    task.destroy().catch(() => undefined);
+  }
+}
+
+/**
+ * Rendert Seite 1 der Datei transparent als PNG. Jeder Fehler – auch ein
+ * nicht ladbarer pdf.js-Chunk – endet als `VectorImageError`.
+ */
+export async function vectorToPng(
+  file: File,
+  frameWidth: number | undefined,
+  readFile: (file: File) => Promise<Uint8Array> = readFileBytes,
+): Promise<File> {
+  try {
+    const bytes = await readFile(file);
+    if (!isPdfHeader(bytes)) throw new VectorImageError();
+    return await renderFirstPage(bytes, file.name, frameWidth);
   } catch (err) {
     throw err instanceof VectorImageError ? err : new VectorImageError();
-  } finally {
-    void task.destroy();
   }
 }
