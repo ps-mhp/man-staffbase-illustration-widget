@@ -9,15 +9,39 @@ Exportieren** im Format **InDesign Markup (IDML)**.
 **Frage:** Bei einem verknüpften Bild steht „Als SVG oder PNG exportieren“.
 
 Antwort: Das Bild ist eine Illustrator-Datei (`.ai`), die Browser nicht
-anzeigen können. Exportieren Sie es in Illustrator als SVG oder PNG, laden
-Sie es in die Mediathek und ordnen Sie es mit **Wählen** zu. Behält die
-Datei den Namen (etwa `eMob Laden.svg` für `eMob Laden.ai`), genügt es, sie
-auf die Liste zu ziehen.
+anzeigen können. Exportieren Sie die Grafik in InDesign zusätzlich über
+**Datei → Exportieren** als **HTML** und wählen oder ziehen Sie die Bilder
+aus dem Ordner `<Name>-web-resources/image` in den Import. Sie heißen wie in
+InDesign und werden von selbst hochgeladen und zugeordnet. Einzeln geht es
+auch: In Illustrator als SVG oder PNG exportieren und mit gleichem Namen in
+den Import ziehen.
 
-**Frage:** Beim Ablegen steht „„Datei.png“ passt zu keinem verknüpften Bild.“
+**Frage:** Der Import meldet „Bitte als PNG oder SVG exportieren (z. B. InDesign → Export → HTML liefert passende PNGs).“
 
-Antwort: Der Dateiname gleicht keinem Bild aus InDesign. Ordnen Sie die
-Datei über **Wählen** beim passenden Bild zu.
+Antwort: Sie haben eine `.ai`-, `.eps`- oder `.pdf`-Datei gewählt. Browser
+können sie nicht anzeigen, deshalb lädt der Import sie nicht hoch. Nehmen Sie
+die PNGs aus dem HTML-Export von InDesign.
+
+**Frage:** Woher kommen die Bilder?
+
+Antwort: Aus dem HTML-Export von InDesign (**Datei → Exportieren** als
+**HTML**). Im Ordner `<Name>-web-resources/image` liegt jedes verknüpfte
+Bild als PNG mit demselben Namen. Wählen Sie diese Bilder zusammen mit der
+IDML-Datei oder ziehen Sie den Ordner in den Import. Passende Bilder werden
+automatisch in die Mediathek hochgeladen und zugeordnet.
+
+**Frage:** Warum reicht der HTML-Export nicht?
+
+Antwort: Der HTML-Export enthält die Bilder, aber nicht, wo und wie gedreht
+sie und die Texte auf der Fläche stehen. Diese Angaben stehen nur in der
+IDML-Datei. Sie bleibt deshalb die Quelle; der HTML-Export liefert nur die
+Bilder.
+
+**Frage:** Im Import steht „„Datei.png“ passt zu keinem verknüpften Bild.“
+
+Antwort: Der Dateiname gleicht keinem Bild aus InDesign; die Datei wurde
+nicht hochgeladen. Benennen Sie sie wie das Bild in InDesign (die Endung ist
+egal) oder ordnen Sie sie über **Wählen** beim passenden Bild zu.
 
 **Frage:** Im Kopf des Fensters steht „1 Bild ohne Datei“.
 
