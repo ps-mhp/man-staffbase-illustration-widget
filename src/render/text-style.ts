@@ -13,6 +13,7 @@
 
 import { CSSProperties } from "react";
 
+import { safeColor } from "../model/colors";
 import { round2 } from "../model/round";
 import { Run, TextStyle } from "../model/types";
 
@@ -23,7 +24,7 @@ export function paragraphStyle(style: TextStyle | undefined, scale: number): CSS
     fontSize: `${round2(style.fontSize * scale)}px`,
     lineHeight: `${round2(style.lineHeight * scale)}px`,
     fontWeight: style.fontWeight,
-    color: style.color,
+    color: safeColor(style.color),
     letterSpacing: style.letterSpacing ? `${style.letterSpacing}em` : undefined,
     textTransform: style.uppercase ? "uppercase" : undefined,
   };
@@ -31,5 +32,5 @@ export function paragraphStyle(style: TextStyle | undefined, scale: number): CSS
 
 /** Abweichungen eines Runs vom Absatzformat. */
 export function runStyle(run: Run): CSSProperties {
-  return { color: run.color, fontWeight: run.bold ? 700 : undefined };
+  return { color: safeColor(run.color), fontWeight: run.bold ? 700 : undefined };
 }

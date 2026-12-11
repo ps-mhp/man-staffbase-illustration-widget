@@ -49,3 +49,17 @@ export function mixWithWhite(hex: string, percent: number): string {
   const mix = (value: number) => value * share + 255 * (1 - share);
   return rgbToHex(mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255));
 }
+
+const DRAWABLE_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * Eine Farbe aus der Konfiguration, wie die Seite sie zeichnen darf:
+ * `#RGB`, `#RRGGBB` oder `transparent`; alles andere `undefined`. Die
+ * Konfiguration ist für die Seite nicht vertrauenswürdig: so kommt kein
+ * `url(…)` (fremde Ressource) und kein anderer CSS-Wert in `fill`, `stroke`
+ * oder `color`.
+ */
+export function safeColor(value: unknown): string | undefined {
+  return typeof value === "string" && (value === "transparent" || DRAWABLE_COLOR.test(value)) ? value : undefined;
+}
+

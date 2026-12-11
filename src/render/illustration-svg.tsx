@@ -23,6 +23,7 @@ import React, {
   useState,
 } from "react";
 
+import { safeColor } from "../model/colors";
 import { round2 } from "../model/round";
 import {
   HAlign,
@@ -260,7 +261,7 @@ function useFitReport(onFitChange: ((summary: FitSummary) => void) | undefined) 
 }
 
 function Shape({ item, shape, styles }: { item: LayoutItem; shape: ShapeContent; styles: TextStyles }): ReactElement {
-  const paint = { fill: shape.fill ?? "none", stroke: shape.stroke ?? "none", strokeWidth: shape.strokeWidth ?? 0 };
+  const paint = { fill: safeColor(shape.fill) ?? "none", stroke: safeColor(shape.stroke) ?? "none", strokeWidth: shape.strokeWidth ?? 0 };
   const cx = round2(item.x + item.w / 2);
   const cy = round2(item.y + item.h / 2);
   let body: ReactElement;
@@ -282,6 +283,9 @@ function Shape({ item, shape, styles }: { item: LayoutItem; shape: ShapeContent;
   );
 }
 
+/** Vorgabe für Linien ohne gültige Farbe, wie Excalidraws erste Linienfarbe. */
+const DEFAULT_STROKE = "#000000";
+
 function Line({ item, line }: { item: LayoutItem; line: LineContent }): ReactElement | null {
   const points = line.points.map(([px, py]): Vec => [round2(item.x + px * item.w), round2(item.y + py * item.h)]);
   const [first, second] = points;
@@ -295,11 +299,12 @@ function Line({ item, line }: { item: LayoutItem; line: LineContent }): ReactEle
       : points.map(([x, y], index) => `${index === 0 ? "M" : "L"}${x} ${y}`).join(" ");
   const size = Math.max(6, line.strokeWidth * 4);
   const dash = line.dashed ? `${line.strokeWidth * 3} ${line.strokeWidth * 2}` : undefined;
+  const stroke = safeColor(line.stroke) ?? DEFAULT_STROKE;
   return (
     <>
-      <path d={d} fill="none" stroke={line.stroke} strokeWidth={line.strokeWidth} strokeDasharray={dash} />
-      {line.startArrow && <polygon points={arrowHead(first, second, size)} fill={line.stroke} />}
-      {line.endArrow && <polygon points={arrowHead(last, beforeLast, size)} fill={line.stroke} />}
+      <path d={d} fill="none" stroke={stroke} strokeWidth={line.strokeWidth} strokeDasharray={dash} />
+      {line.startArrow && <polygon points={arrowHead(first, second, size)} fill={stroke} />}
+      {line.endArrow && <polygon points={arrowHead(last, beforeLast, size)} fill={stroke} />}
     </>
   );
 }
@@ -338,7 +343,7 @@ function Icon({ item, icon }: { item: LayoutItem; icon: IconContent }): ReactEle
       height={item.h}
       viewBox={icon.viewBox}
       preserveAspectRatio="xMidYMid meet"
-      fill={icon.color}
+      fill={safeColor(icon.color)}
       aria-hidden
     >
       {icon.paths.map((path, index) => (
@@ -400,6 +405,7 @@ export function IllustrationSvg({
   onFitChange,
 }: IllustrationSvgProps): ReactElement {
   const { background } = layout;
+  const backgroundColor = safeColor(background?.color);
   // Ohne Alt-Text hätte das Bild keinen Namen; dann wie die Vorschau ausblenden.
   const label = decorative ? "" : config.altText.trim();
   const svgRef = useRef<SVGSVGElement>(null);
@@ -421,8 +427,8 @@ export function IllustrationSvg({
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
     >
-      {background?.color && (
-        <rect className="illustration__bg" width={layout.width} height={layout.height} fill={background.color} />
+      {backgroundColor !== undefined && (
+        <rect className="illustration__bg" width={layout.width} height={layout.height} fill={backgroundColor} />
       )}
       {background?.image && (
         <image href={background.image} width={layout.width} height={layout.height} preserveAspectRatio="xMidYMid slice" />

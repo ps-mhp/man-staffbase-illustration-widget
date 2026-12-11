@@ -46,3 +46,12 @@ describe("runStyle", () => {
     expect(runStyle({ text: "a", color: "#FFFFFF", bold: true })).toEqual({ color: "#FFFFFF", fontWeight: 700 });
   });
 });
+
+describe("Farben aus der Konfiguration", () => {
+  it("lässt ungültige Farben weg, statt sie in den Stil zu schreiben", () => {
+    const style = { fontSize: 14, lineHeight: 18, fontWeight: 400 as const, color: "url(https://evil.example/x)" };
+    expect(paragraphStyle(style, 1).color).toBeUndefined();
+    expect(runStyle({ text: "a", color: "expression(alert(1))" }).color).toBeUndefined();
+    expect(runStyle({ text: "a", color: "#abc" }).color).toBe("#abc");
+  });
+});

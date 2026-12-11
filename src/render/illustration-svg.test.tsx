@@ -88,6 +88,29 @@ describe("IllustrationSvg", () => {
     expect(container.querySelector('[data-id="box"]')).not.toBeNull();
   });
 
+  it("zeichnet nur gültige Farben (#RGB, #RRGGBB, transparent); andere fallen weg oder auf die Vorgabe", () => {
+    const base = iconSampleConfig();
+    const hostile = "url(https://evil.example/pixel)";
+    const config: IllustrationConfig = {
+      ...base,
+      elements: {
+        ...base.elements,
+        box: { type: "rect", fill: hostile, stroke: "#E40045;stroke:red", strokeWidth: 2 },
+        arrow: { type: "arrow", points: [[0, 0.5], [1, 0.5]], stroke: hostile, strokeWidth: 2, endArrow: true },
+        star: { ...SAMPLE_ICON, color: hostile },
+      },
+      layouts: { desktop: { ...desktopOf(base), background: { color: hostile } } },
+    };
+    const container = renderSvg(config);
+    expect(container.querySelector('[data-id="box"] rect')).toHaveAttribute("fill", "none");
+    expect(container.querySelector('[data-id="box"] rect')).toHaveAttribute("stroke", "none");
+    expect(container.querySelector('[data-id="arrow"] path')).toHaveAttribute("stroke", "#000000");
+    expect(container.querySelector('[data-id="arrow"] polygon')).toHaveAttribute("fill", "#000000");
+    expect(container.querySelector('[data-id="star"] svg')).not.toHaveAttribute("fill");
+    expect(container.querySelector("rect.illustration__bg")).toBeNull();
+    expect(container.innerHTML).not.toContain("evil.example");
+  });
+
   it("dreht um den Mittelpunkt der Box", () => {
     const container = renderSvg();
     expect(container.querySelector('[data-id="title"]')).toHaveAttribute("transform", "rotate(-26 200 50)");

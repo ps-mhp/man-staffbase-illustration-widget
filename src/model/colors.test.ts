@@ -11,7 +11,7 @@
  * limitations under the License.
  */
 
-import { CI_COLORS, CI_PALETTE, cmykToHex, mixWithWhite, rgbToHex } from "./colors";
+import { CI_COLORS, CI_PALETTE, cmykToHex, mixWithWhite, rgbToHex, safeColor } from "./colors";
 
 describe("Farben", () => {
   it("enthält die CI-Tabelle aus man-theme", () => {
@@ -32,5 +32,14 @@ describe("Farben", () => {
     expect(mixWithWhite("#303C49", 40)).toBe("#ACB1B6");
     expect(mixWithWhite("#303C49", 100)).toBe("#303C49");
     expect(mixWithWhite("#303C49", 0)).toBe("#FFFFFF");
+  });
+
+  it("lässt beim Zeichnen nur #RGB, #RRGGBB und transparent durch", () => {
+    expect(safeColor("#E40045")).toBe("#E40045");
+    expect(safeColor("#fff")).toBe("#fff");
+    expect(safeColor("transparent")).toBe("transparent");
+    for (const hostile of ["url(https://evil.example/x)", "url(#p)", "red", "#E40045;fill:red", " #E40045", "#E4004", "#E40045FF", "", 0, null, undefined, {}]) {
+      expect(safeColor(hostile)).toBeUndefined();
+    }
   });
 });
