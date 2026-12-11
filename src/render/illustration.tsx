@@ -23,8 +23,14 @@ import { IllustrationSvg } from "./illustration-svg";
 import { LinkFallback } from "./link-fallback";
 import { useContainerWidth } from "./use-container-width";
 
+export interface IllustrationProps {
+  config: IllustrationConfig | null;
+  /** Inhaltssprache (BCP 47) für die Silbentrennung; ohne gilt die Sprache der Seite. */
+  lang?: string;
+}
+
 /** Leseansicht: wählt das Layout nach eigener Breite und zeigt SVG oder Kachel. */
-export function Illustration({ config }: { config: IllustrationConfig | null }): ReactElement {
+export function Illustration({ config, lang }: IllustrationProps): ReactElement {
   const css = useHotStyle(styles, ILLUSTRATION_WIDGET_TAG, "styles/illustration.scss");
   const [ref, width] = useContainerWidth();
   const choice = config === null ? null : chooseLayout(config, width);
@@ -37,9 +43,9 @@ export function Illustration({ config }: { config: IllustrationConfig | null }):
   if (config === null || choice === null) {
     body = <p className="illustration__placeholder">Noch keine Grafik angelegt.</p>;
   } else if (choice.mode === "link") {
-    body = <LinkFallback config={config} layout={choice.layout} css={css} />;
+    body = <LinkFallback config={config} layout={choice.layout} css={css} lang={lang} />;
   } else {
-    body = <IllustrationSvg config={config} layout={choice.layout} />;
+    body = <IllustrationSvg config={config} layout={choice.layout} lang={lang} />;
   }
 
   return (

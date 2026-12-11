@@ -13,6 +13,9 @@
 
 .illustration {
   container-type: inline-size;
+  // Überlaufender Text (siehe `.illustration__svg`) darf die Seite nicht
+  // seitlich scrollbar machen; nach oben/unten bleibt er sichtbar.
+  overflow-x: clip;
 }
 
 .illustration__placeholder {
@@ -80,7 +83,8 @@
   display: block;
   width: 100%;
   height: auto;
-  overflow: hidden;
+  // Texte laufen nach dem Einpassen sichtbar über, statt abgeschnitten zu werden.
+  overflow: visible;
 }
 
 .illustration__text {
@@ -92,7 +96,13 @@
   font-family: "Man Europe Condensed", "Arial Narrow", sans-serif;
   // Zeilenumbrüche aus InDesign (`<Br/>`) stehen als `\n` im Text.
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  // Trennt nach der Sprache des Dokuments (`lang`). Kein `overflow-wrap`:
+  // Ein zu breites Wort soll das Einpassen auslösen, nicht mitten im Wort brechen.
+  hyphens: auto;
+}
+
+.illustration__content {
+  flex: none;
 }
 
 .illustration__text--top {

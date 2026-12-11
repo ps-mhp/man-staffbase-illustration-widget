@@ -25,6 +25,23 @@ describe("IllustrationWidget", () => {
     expect(screen.getByRole("img", { name: "Aufbau einer Batterie" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["en_GB", "en-GB"],
+    [" de ", "de"],
+  ])("setzt die Inhaltssprache %p der Seite als lang %p an die Texte", (contentLanguage, lang) => {
+    const { container } = render(
+      <IllustrationWidget illustration={serializeConfig(sampleConfig())} contentLanguage={contentLanguage} />,
+    );
+    expect(container.querySelector(".illustration__text")).toHaveAttribute("lang", lang);
+  });
+
+  it.each([undefined, "", "kein lang!"])("lässt lang bei fehlender Inhaltssprache weg (%p)", (contentLanguage) => {
+    const { container } = render(
+      <IllustrationWidget illustration={serializeConfig(sampleConfig())} contentLanguage={contentLanguage} />,
+    );
+    expect(container.querySelector(".illustration__text")).not.toHaveAttribute("lang");
+  });
+
   it("zeigt ohne oder mit kaputtem Attribut den Hinweis", () => {
     const { rerender } = render(<IllustrationWidget />);
     expect(screen.getByText("Noch keine Grafik angelegt.")).toBeInTheDocument();

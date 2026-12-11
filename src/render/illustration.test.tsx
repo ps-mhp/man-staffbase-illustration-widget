@@ -116,6 +116,15 @@ describe("Illustration", () => {
       expect(close).toHaveFocus();
     });
 
+    it("gibt die Inhaltssprache an Kachel und Vollbild weiter", () => {
+      render(<Illustration config={config} lang="de-DE" />);
+      setWidth(500);
+      fireEvent.click(screen.getByRole("button", { name: "Infografik anzeigen" }));
+      const boxes = Array.from(document.querySelectorAll(".illustration__text"));
+      expect(boxes).toHaveLength(4);
+      for (const box of boxes) expect(box).toHaveAttribute("lang", "de-DE");
+    });
+
     it("schließt mit dem Knopf", () => {
       render(<Illustration config={config} />);
       setWidth(500);

@@ -23,13 +23,15 @@ interface LinkFallbackProps {
   layout: Layout;
   /** Stile der Leseansicht; das Overlay hängt außerhalb und braucht sie selbst. */
   css: string;
+  /** Inhaltssprache (BCP 47), siehe `IllustrationSvg`. */
+  lang?: string;
 }
 
 interface OverlayProps extends LinkFallbackProps {
   onClose: () => void;
 }
 
-function Overlay({ config, layout, css, onClose }: OverlayProps): ReactElement {
+function Overlay({ config, layout, css, lang, onClose }: OverlayProps): ReactElement {
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -60,14 +62,14 @@ function Overlay({ config, layout, css, onClose }: OverlayProps): ReactElement {
         Schließen
       </button>
       <div className="illustration-overlay__scroll">
-        <IllustrationSvg config={config} layout={layout} naturalSize />
+        <IllustrationSvg config={config} layout={layout} lang={lang} naturalSize />
       </div>
     </div>
   );
 }
 
 /** Kachel „Infografik anzeigen“; öffnet die Grafik in natürlicher Größe zum Scrollen und Zoomen. */
-export function LinkFallback({ config, layout, css }: LinkFallbackProps): ReactElement {
+export function LinkFallback({ config, layout, css, lang }: LinkFallbackProps): ReactElement {
   const [open, setOpen] = useState(false);
   const teaserRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => {
@@ -84,10 +86,10 @@ export function LinkFallback({ config, layout, css }: LinkFallbackProps): ReactE
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <IllustrationSvg config={config} layout={layout} decorative />
+        <IllustrationSvg config={config} layout={layout} lang={lang} decorative />
         <span className="illustration__teaser-label">Infografik anzeigen</span>
       </button>
-      {open && createPortal(<Overlay config={config} layout={layout} css={css} onClose={close} />, document.body)}
+      {open && createPortal(<Overlay config={config} layout={layout} css={css} lang={lang} onClose={close} />, document.body)}
     </>
   );
 }

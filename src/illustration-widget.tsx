@@ -14,14 +14,17 @@
 import React, { ReactElement, useMemo } from "react";
 
 import { parseConfig } from "./model/config";
+import { contentLang } from "./render/content-lang";
 import { Illustration } from "./render/illustration";
 
 /** Attribute kommen als Zeichenkette an; `illustration` ist das kodierte JSON. */
 export interface IllustrationWidgetProps {
   illustration?: string;
+  /** `contentLanguage` des Blocks (Sprache des Inhalts, nicht der Oberfläche), z. B. `de_DE` */
+  contentLanguage?: string;
 }
 
-export function IllustrationWidget({ illustration }: IllustrationWidgetProps): ReactElement {
+export function IllustrationWidget({ illustration, contentLanguage }: IllustrationWidgetProps): ReactElement {
   const config = useMemo(() => parseConfig(illustration), [illustration]);
-  return <Illustration config={config} />;
+  return <Illustration config={config} lang={contentLang(contentLanguage)} />;
 }

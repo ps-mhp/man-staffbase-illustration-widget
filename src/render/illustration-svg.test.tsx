@@ -12,7 +12,7 @@
  */
 
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 
 import { sampleConfig } from "../model/config.testing";
 import { IllustrationConfig, Layout } from "../model/types";
@@ -24,7 +24,10 @@ function desktopOf(config: IllustrationConfig): Layout {
   return layout;
 }
 
-function renderSvg(config: IllustrationConfig = sampleConfig(), props: { decorative?: boolean; naturalSize?: boolean } = {}) {
+function renderSvg(
+  config: IllustrationConfig = sampleConfig(),
+  props: { decorative?: boolean; naturalSize?: boolean; lang?: string } = {},
+) {
   return render(<IllustrationSvg config={config} layout={desktopOf(config)} {...props} />).container;
 }
 
@@ -101,5 +104,130 @@ describe("IllustrationSvg", () => {
   it("hat in natürlicher Größe feste Maße", () => {
     const svg = renderSvg(sampleConfig(), { naturalSize: true }).querySelector("svg");
     expect(svg).toHaveStyle({ width: "1000px", height: "500px" });
+  });
+
+  it("schneidet Text nicht an seinem Rahmen ab", () => {
+    for (const box of Array.from(renderSvg().querySelectorAll("foreignObject"))) {
+      expect(box).toHaveAttribute("overflow", "visible");
+    }
+  });
+
+  it("setzt die Inhaltssprache an jeden Textcontainer (Silbentrennung)", () => {
+    const boxes = Array.from(renderSvg(sampleConfig(), { lang: "fr-FR" }).querySelectorAll(".illustration__text"));
+    expect(boxes).toHaveLength(2);
+    for (const box of boxes) expect(box).toHaveAttribute("lang", "fr-FR");
+  });
+
+  it("erbt ohne Inhaltssprache die Sprache der Seite", () => {
+    for (const box of Array.from(renderSvg().querySelectorAll(".illustration__text"))) {
+      expect(box).not.toHaveAttribute("lang");
+    }
+  });
+
+  it("fasst die Absätze in einen Inhaltsblock, den die Ausrichtung verschiebt", () => {
+    renderSvg();
+    const content = screen.getByText("Lithium-Ionen").closest("p")?.parentElement;
+    expect(content).toHaveClass("illustration__content");
+    expect(content?.parentElement).toHaveClass("illustration__text--top");
+  });
+});
+
+/**
+ * Gefälschtes Layout: Box = Elternteil von `.illustration__content`, Inhalt ist
+ * 1,5 × Summe der Zeilenhöhen hoch. Ohne `layout` ist alles 0 wie in jsdom.
+ */
+describe("IllustrationSvg – Einpassen", () => {
+  let layout = false;
+  let resolveFonts: () => void = () => undefined;
+  const listeners = new Map<string, () => void>();
+  const restore: Array<() => void> = [];
+
+  function fake<T extends object>(proto: T, key: string, get: (this: HTMLElement) => number) {
+    const original = Object.getOwnPropertyDescriptor(proto, key);
+    Object.defineProperty(proto, key, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return layout ? get.call(this) : 0;
+      },
+    });
+    restore.push(() => original && Object.defineProperty(proto, key, original));
+  }
+
+  function contentHeight(element: HTMLElement): number {
+    return Array.from(element.children).reduce((sum, p) => sum + parseFloat((p as HTMLElement).style.lineHeight) * 1.5, 0);
+  }
+
+  beforeEach(() => {
+    layout = false;
+    listeners.clear();
+    const fonts = {
+      ready: new Promise<void>((resolve) => (resolveFonts = resolve)),
+      addEventListener: jest.fn((type: string, listener: () => void) => listeners.set(type, listener)),
+      removeEventListener: jest.fn((type: string) => listeners.delete(type)),
+    };
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    fake(Element.prototype, "clientWidth", function () {
+      return this.querySelector(":scope > .illustration__content") ? 300 : 0;
+    });
+    fake(Element.prototype, "clientHeight", function () {
+      return this.querySelector(":scope > .illustration__content") ? 60 : 0;
+    });
+    fake(Element.prototype, "scrollWidth", function () {
+      return this.classList.contains("illustration__content") ? 300 : 0;
+    });
+    fake(HTMLElement.prototype, "offsetHeight", function () {
+      return this.classList.contains("illustration__content") ? contentHeight(this) : 0;
+    });
+  });
+
+  afterEach(() => {
+    restore.splice(0).forEach((undo) => undo());
+    delete (document as { fonts?: unknown }).fonts;
+  });
+
+  const headSize = () => parseFloat(screen.getByText("Lithium-Ionen").closest("p")?.style.fontSize ?? "");
+
+  it("passt ohne Layout nichts an", () => {
+    renderSvg();
+    expect(headSize()).toBe(22);
+  });
+
+  it("verkleinert zu hohen Text, sobald die Schriften geladen sind", async () => {
+    renderSvg();
+    layout = true;
+    await act(async () => resolveFonts());
+    // (26 + 18) × 1,5 = 66 > 60 → Faktor ≈ 0,91.
+    expect(headSize()).toBeLessThan(22);
+    expect(headSize()).toBeGreaterThan(22 * 0.9);
+  });
+
+  it("passt nach jedem nachgeladenen Schriftschnitt neu ein", () => {
+    const { unmount } = render(<IllustrationSvg config={sampleConfig()} layout={desktopOf(sampleConfig())} />);
+    layout = true;
+    act(() => listeners.get("loadingdone")?.());
+    expect(headSize()).toBeLessThan(22);
+    unmount();
+    expect(listeners.has("loadingdone")).toBe(false);
+  });
+
+  it("passt neu ein, wenn die Grafik wieder sichtbar wird", () => {
+    let observe: ((entries: { contentRect: { width: number } }[]) => void) | undefined;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: typeof observe) {
+        observe = callback;
+      }
+      observe(): void {}
+      disconnect(): void {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      renderSvg();
+      act(() => observe?.([{ contentRect: { width: 0 } }]));
+      layout = true;
+      act(() => observe?.([{ contentRect: { width: 800 } }]));
+      expect(headSize()).toBeLessThan(22);
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
   });
 });

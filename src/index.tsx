@@ -39,7 +39,12 @@ const factory: BlockFactory = (BaseBlockClass, _widgetApi) => {
 
     public renderBlock(container: HTMLElement): void {
       this._root ??= ReactDOM.createRoot(container);
-      this._root.render(<IllustrationWidget {...this.parseAttributes<IllustrationWidgetProps>()} />);
+      this._root.render(
+        <IllustrationWidget
+          {...this.parseAttributes<IllustrationWidgetProps>()}
+          contentLanguage={this.contentLanguage}
+        />,
+      );
     }
 
     public static get observedAttributes(): string[] {
