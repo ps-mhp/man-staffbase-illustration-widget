@@ -1,5 +1,9 @@
 # Schritt für Schritt
 
+Bevor Sie eine Grafik in InDesign anlegen oder zeichnen: Lesen Sie die
+[Vorgaben für Infografiken](vorgaben.md). Textrahmen brauchen Puffer für
+Übersetzungen.
+
 ## Eine Grafik aus InDesign übernehmen
 
 1. Exportieren Sie die Grafik in InDesign über **Datei → Exportieren** im

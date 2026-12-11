@@ -39,4 +39,6 @@ diese Beschriftungen wirken danach nicht mehr.
 Die automatische Übersetzung erfasst alle Texte der Grafik, den
 Alternativtext und die Beschreibungen der Bilder. Lage, Größe und Farben
 bleiben, wie sie sind; ein übersetzter, längerer Text bricht in seiner Form
-um.
+um. Passt er nicht mehr, verkleinert die Seite seine Schrift bis auf 75 %;
+was dann noch übersteht, bleibt sichtbar (siehe [Vorgaben für
+Infografiken](vorgaben.md)).

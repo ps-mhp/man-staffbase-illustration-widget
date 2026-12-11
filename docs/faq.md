@@ -70,6 +70,14 @@ Antwort: Der Editor zeigt Texte in Helvetica, die Seite in MAN Europe
 Condensed. Zeilen können deshalb an anderer Stelle umbrechen. Prüfen Sie
 das Ergebnis in der Ansicht **Desktop** oder **Mobil** im Kopf des Fensters.
 
+**Frage:** Nach der Übersetzung ist ein Text kleiner oder ragt über seinen Rahmen.
+
+Antwort: Die Übersetzung ist länger als der Rahmen. Das Widget verkleinert
+die Schrift dann bis auf 75 %; was danach noch übersteht, bleibt sichtbar,
+statt abgeschnitten zu werden. Vergrößern Sie den Textrahmen in InDesign
+oder im Editor und lassen Sie Puffer (siehe [Vorgaben für
+Infografiken](vorgaben.md)).
+
 **Frage:** Ich habe auf Mobil ein Element gelöscht, auf dem Desktop ist es noch da.
 
 Antwort: Das ist gewollt. Auf Mobil gelöscht heißt „auf Mobil
