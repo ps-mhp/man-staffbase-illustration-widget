@@ -22,10 +22,13 @@ import {
   defaultFontSizes,
   importErrorMessage,
   isUnsupportedLink,
+  matchImages,
   matchUpload,
   readFileBytes,
   replacesLayouts,
+  sortImportFiles,
   toFontSizes,
+  withImageType,
 } from "./import-model";
 
 const fixture = importIdml(fixtureIdml());
@@ -67,6 +70,46 @@ describe("Bildzuordnung", () => {
     });
     expect(matchUpload(fixture.unresolvedLinks, "legende.PNG")?.key).toBe("Legende");
     expect(matchUpload(fixture.unresolvedLinks, "Anderes.png")).toBeUndefined();
+  });
+});
+
+describe("Dateien vom Rechner", () => {
+  const named = (name: string) => ({ name });
+
+  it("trennt die erste IDML, Bilder, Vektordateien und Übriges", () => {
+    const files = ["a.idml", "x.png", "y.JPG", "z.ai", "b.IDML", "q.pdf", "v.eps", "s.svg", "w.webp", "g.gif", "j.jpeg", "seite.html"].map(named);
+    expect(sortImportFiles(files)).toEqual({
+      idml: named("a.idml"),
+      images: ["x.png", "y.JPG", "s.svg", "w.webp", "g.gif", "j.jpeg"].map(named),
+      vectors: ["z.ai", "q.pdf", "v.eps"].map(named),
+      ignored: ["b.IDML", "seite.html"].map(named),
+    });
+  });
+
+  it("findet ohne IDML keine", () => {
+    expect(sortImportFiles([named("x.png")]).idml).toBeUndefined();
+  });
+
+  it("ordnet Bilder den Verknüpfungen zu und trennt die unpassenden ab", () => {
+    const result = matchImages(fixture.unresolvedLinks, ["eMob Laden.png", "Anderes.png", "legende.svg"].map(named));
+    expect(result.matched).toEqual([
+      { link: { key: "eMob Laden", fileName: "eMob Laden.ai" }, file: named("eMob Laden.png") },
+      { link: { key: "Legende", fileName: "Legende.png" }, file: named("legende.svg") },
+    ]);
+    expect(result.unmatched).toEqual([named("Anderes.png")]);
+  });
+
+  it("lädt je Verknüpfung nur das letzte passende Bild", () => {
+    const result = matchImages(fixture.unresolvedLinks, ["Legende.png", "Legende.svg"].map(named));
+    expect(result.matched.map((match) => match.file.name)).toEqual(["Legende.svg"]);
+    expect(result.unmatched).toEqual([]);
+  });
+
+  it("ergänzt einen fehlenden Bildtyp, damit die Mediathek ein Bild anlegt", () => {
+    expect(withImageType(new File(["x"], "a.svg")).type).toBe("image/svg+xml");
+    expect(withImageType(new File(["x"], "b.JPG")).type).toBe("image/jpeg");
+    const typed = new File(["x"], "c.png", { type: "image/png" });
+    expect(withImageType(typed)).toBe(typed);
   });
 });
 

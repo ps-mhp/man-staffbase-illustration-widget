@@ -46,6 +46,72 @@ export function matchUpload(links: readonly UnresolvedLink[], fileName: string):
   return links.find((link) => link.key.toLowerCase() === key);
 }
 
+/** Bildformate, die der Import vom Rechner hochlädt, mit ihrem MIME-Typ. */
+const IMAGE_TYPES: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  svg: "image/svg+xml",
+  webp: "image/webp",
+  gif: "image/gif",
+};
+
+/** Für das `accept` der Datei-Eingabe. */
+export const IMPORT_FILE_ACCEPT = [".idml", ...Object.keys(IMAGE_TYPES).map((ext) => `.${ext}`)].join(",");
+
+const extensionOf = (name: string): string => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
+
+/** Druckformate, die der Browser nicht zeigt; sie müssen vorher exportiert werden. */
+const VECTOR_EXTENSIONS = new Set(["ai", "eps", "pdf"]);
+
+export interface SortedFiles<F extends { name: string }> {
+  /** Die erste IDML; weitere landen in `ignored`. */
+  idml: F | undefined;
+  images: F[];
+  vectors: F[];
+  ignored: F[];
+}
+
+/** Teilt abgelegte oder gewählte Dateien nach ihrer Rolle im Import auf. */
+export function sortImportFiles<F extends { name: string }>(files: readonly F[]): SortedFiles<F> {
+  const sorted: SortedFiles<F> = { idml: undefined, images: [], vectors: [], ignored: [] };
+  for (const file of files) {
+    const ext = extensionOf(file.name);
+    if (ext === "idml" && sorted.idml === undefined) sorted.idml = file;
+    else if (IMAGE_TYPES[ext] !== undefined) sorted.images.push(file);
+    else if (VECTOR_EXTENSIONS.has(ext)) sorted.vectors.push(file);
+    else sorted.ignored.push(file);
+  }
+  return sorted;
+}
+
+export interface ImageMatches<F extends { name: string }> {
+  matched: { link: UnresolvedLink; file: F }[];
+  unmatched: F[];
+}
+
+/** Ordnet Bilder über den Namen zu; passen mehrere zu einer Verknüpfung, gilt das letzte. */
+export function matchImages<F extends { name: string }>(
+  links: readonly UnresolvedLink[],
+  images: readonly F[],
+): ImageMatches<F> {
+  const byKey = new Map<string, { link: UnresolvedLink; file: F }>();
+  const unmatched: F[] = [];
+  for (const file of images) {
+    const link = matchUpload(links, file.name);
+    if (link === undefined) unmatched.push(file);
+    else byKey.set(link.key, { link, file });
+  }
+  return { matched: links.flatMap((link) => byKey.get(link.key) ?? []), unmatched };
+}
+
+/** Ohne MIME-Typ legte die Mediathek die Datei nicht als Bild an (`uploadMedia` liest `file.type`). */
+export function withImageType(file: File): File {
+  const type = IMAGE_TYPES[extensionOf(file.name)];
+  if (file.type !== "" || type === undefined) return file;
+  return new File([file], file.name, { type, lastModified: file.lastModified });
+}
+
 /** `canvasCandidates` ist nach Fläche sortiert, die größte zuerst. */
 export const canvasLabel = (index: number): string => (index === 0 ? "Fläche 1 (größte)" : `Fläche ${index + 1}`);
 
