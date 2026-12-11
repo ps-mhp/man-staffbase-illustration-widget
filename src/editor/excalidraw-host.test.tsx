@@ -1,0 +1,222 @@
+/*!
+ * Copyright 2026, MHP Management und IT-Beratung GmbH and contributors.
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import React from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+
+import { sampleConfig } from "../model/config.testing";
+import { IllustrationConfig, TextContent } from "../model/types";
+import { setCanvasSize } from "./editor-ops";
+import { CANVAS_ID, SceneElement, sceneFromModel } from "./scene-from-model";
+import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
+
+const mockState: { props: Record<string, unknown> } = { props: {} };
+const mockApi = {
+  updateScene: jest.fn(),
+  addFiles: jest.fn(),
+  getSceneElementsIncludingDeleted: jest.fn((): SceneElement[] => []),
+  getAppState: jest.fn(() => ({ selectedElementIds: {} as Record<string, true> })),
+};
+
+jest.mock("@excalidraw/excalidraw", () => {
+  const mockReact = jest.requireActual<typeof import("react")>("react");
+  return {
+    Excalidraw: (props: Record<string, unknown>) => {
+      mockState.props = props;
+      const onApi = props.excalidrawAPI as (mockArg: unknown) => void;
+      mockReact.useEffect(() => onApi(mockApi), [onApi]);
+      return mockReact.createElement("div", { "data-testid": "excalidraw" });
+    },
+    restoreElements: (elements: unknown[]) => elements,
+    newElementWith: (element: { version?: number }, updates: object) => ({
+      ...element,
+      ...updates,
+      version: (element.version ?? 0) + 1,
+    }),
+    getSceneVersion: (elements: { version?: number }[]) =>
+      elements.reduce((sum, element) => sum + (element.version ?? 0), 0),
+    CaptureUpdateAction: { IMMEDIATELY: "IMMEDIATELY", NEVER: "NEVER", EVENTUALLY: "EVENTUALLY" },
+    FONT_FAMILY: { Virgil: 1, Helvetica: 2, Cascadia: 3, Excalifont: 5 },
+  };
+});
+
+const appState = (overrides: Record<string, unknown> = {}) => ({
+  selectedElementIds: {},
+  cursorButton: "up",
+  editingTextElement: null,
+  newElement: null,
+  ...overrides,
+});
+
+const sceneChange = (elements: SceneElement[], state = appState()) =>
+  act(() => (mockState.props.onChange as (...args: unknown[]) => void)(elements, state, {}));
+
+const edited = (config: IllustrationConfig, id: string, updates: Record<string, unknown>): SceneElement[] =>
+  sceneFromModel(config, "desktop").elements.map((element) =>
+    element.id === id ? { ...element, ...updates, version: 1 } : element,
+  );
+
+function setup(config = sampleConfig()) {
+  const onChange = jest.fn();
+  const onSelectionChange = jest.fn();
+  const onForeignImages = jest.fn();
+  const view = render(
+    <ExcalidrawCanvas
+      config={config}
+      breakpoint="desktop"
+      onChange={onChange}
+      onSelectionChange={onSelectionChange}
+      onForeignImages={onForeignImages}
+    />,
+  );
+  const rerender = (next: IllustrationConfig) =>
+    view.rerender(
+      <ExcalidrawCanvas
+        config={next}
+        breakpoint="desktop"
+        onChange={onChange}
+        onSelectionChange={onSelectionChange}
+        onForeignImages={onForeignImages}
+      />,
+    );
+  return { onChange, onSelectionChange, onForeignImages, rerender };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockState.props = {};
+});
+
+describe("ExcalidrawCanvas", () => {
+  it("übergibt die Szene des Layouts und die Bild-URLs als Dateien", () => {
+    setup();
+    const initial = mockState.props.initialData as { elements: SceneElement[]; files: Record<string, unknown> };
+    expect(initial.elements.map((element) => element.id)).toEqual([CANVAS_ID, "photo", "box", "box__label", "arrow", "title"]);
+    expect(Object.keys(initial.files)).toEqual(["https://cdn.example/zelle.png"]);
+    expect(mockState.props).toMatchObject({ langCode: "de-DE", handleKeyboardGlobally: false, UIOptions: { tools: { image: false } } });
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+  });
+
+  it("meldet Änderungen des Nutzers als Modell", () => {
+    const config = sampleConfig();
+    const { onChange } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(edited(config, "title", { originalText: "Neu" }));
+    const next = onChange.mock.calls[0][0] as IllustrationConfig;
+    expect((next.elements.title as TextContent).paragraphs).toEqual([{ style: "Head", runs: [{ text: "Neu" }] }]);
+  });
+
+  it("ignoriert Änderungen ohne Berührung, während einer Geste und reine Auswahl", () => {
+    const config = sampleConfig();
+    const { onChange, onSelectionChange } = setup(config);
+    sceneChange(edited(config, "title", { originalText: "Neu" }));
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(edited(config, "title", { originalText: "Neu" }), appState({ cursorButton: "down" }));
+    sceneChange(sceneFromModel(config, "desktop").elements, appState({ selectedElementIds: { title: true } }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).toHaveBeenLastCalledWith(["title"]);
+  });
+
+  it("spielt ein von außen geändertes Modell ohne Undo-Eintrag zurück", () => {
+    const config = sampleConfig();
+    const { rerender } = setup(config);
+    rerender(setCanvasSize(config, "desktop", { width: 800 }));
+    expect(mockApi.addFiles).toHaveBeenCalledWith([
+      { id: "https://cdn.example/zelle.png", mimeType: "image/png", dataURL: "https://cdn.example/zelle.png", created: 0 },
+    ]);
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    expect(update.elements.find((element) => element.id === CANVAS_ID)).toMatchObject({ width: 800 });
+  });
+
+  it("entfernt fremde Bilder und nicht abbildbare Elemente, stellt Text auf Helvetica um", () => {
+    const config = sampleConfig();
+    const { onChange, onForeignImages } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange([
+      ...edited(config, "title", { fontFamily: 5 }),
+      { id: "fremd", type: "image", fileId: "a1b2c3", isDeleted: false, locked: false, version: 1 },
+      { id: "kritzel", type: "freedraw", isDeleted: false, locked: false, version: 1 },
+    ]);
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    const byId = (id: string) => update.elements.find((element) => element.id === id);
+    expect(byId("fremd")).toMatchObject({ isDeleted: true });
+    expect(byId("kritzel")).toMatchObject({ isDeleted: true });
+    expect(byId("title")).toMatchObject({ fontFamily: 2 });
+    expect(onForeignImages).toHaveBeenCalledWith(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("nimmt ein gelöschtes Bild nach Rückgängig wieder auf, statt es als fremd zu entfernen", () => {
+    const config = sampleConfig();
+    const { onChange, onForeignImages, rerender } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(edited(config, "photo", { isDeleted: true }));
+    const deleted = onChange.mock.calls[0][0] as IllustrationConfig;
+    expect(deleted.elements.photo).toBeUndefined();
+    rerender(deleted);
+    sceneChange(edited(config, "photo", { version: 2 }).map((element) => (element.id === "photo" ? { ...element, version: 2 } : element)));
+    expect(mockApi.updateScene).not.toHaveBeenCalled();
+    expect(onForeignImages).not.toHaveBeenCalled();
+    const undone = onChange.mock.calls[1][0] as IllustrationConfig;
+    expect(undone.elements.photo).toEqual({ type: "image", src: "https://cdn.example/zelle.png", alt: "" });
+  });
+
+  it("kennt Bild-URLs aus später übergebenen Modellen", () => {
+    const config = sampleConfig();
+    const url = "https://cdn.example/neu.png";
+    const withImage: IllustrationConfig = {
+      ...config,
+      elements: { ...config.elements, neu: { type: "image", src: url, alt: "Neu" } },
+      layouts: {
+        desktop: { ...config.layouts.desktop!, items: [...config.layouts.desktop!.items, { id: "neu", x: 0, y: 0, w: 10, h: 10, rotation: 0 }] },
+      },
+    };
+    const { onChange, onForeignImages, rerender } = setup(config);
+    rerender(withImage);
+    rerender(config);
+    jest.clearAllMocks();
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    sceneChange(edited(withImage, "neu", {}));
+    expect(onForeignImages).not.toHaveBeenCalled();
+    expect((onChange.mock.calls[0][0] as IllustrationConfig).elements.neu).toEqual({ type: "image", src: url, alt: "" });
+  });
+
+  it("löst an Pfeile gebundenen Text zu freiem Text", () => {
+    const config = sampleConfig();
+    const { onChange } = setup(config);
+    fireEvent.pointerDown(screen.getByTestId("illustration-canvas"));
+    const scene = edited(config, "arrow", { boundElements: [{ id: "pfeiltext", type: "text" }] });
+    const title = scene.find((element) => element.id === "title")!;
+    sceneChange([...scene, { ...title, id: "pfeiltext", containerId: "arrow", version: 1 }]);
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("NEVER");
+    const byId = (id: string) => update.elements.find((element) => element.id === id);
+    expect(byId("pfeiltext")).toMatchObject({ containerId: null, isDeleted: false });
+    expect(byId("arrow")).toMatchObject({ boundElements: [] });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("applySceneColor", () => {
+  it("färbt die Auswahl samt Beschriftung als Undo-Schritt", () => {
+    mockApi.getSceneElementsIncludingDeleted.mockReturnValue(sceneFromModel(sampleConfig(), "desktop").elements);
+    mockApi.getAppState.mockReturnValue({ selectedElementIds: { box: true } });
+    applySceneColor(mockApi as never, "stroke", "#4B96D2");
+    const update = mockApi.updateScene.mock.calls[0][0] as { elements: SceneElement[]; captureUpdate: string };
+    expect(update.captureUpdate).toBe("IMMEDIATELY");
+    const colored = update.elements.filter((element) => element.strokeColor === "#4B96D2").map((element) => element.id);
+    expect(colored).toEqual(["box", "box__label"]);
+  });
+});

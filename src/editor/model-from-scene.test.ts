@@ -187,6 +187,25 @@ describe("modelFromScene", () => {
     const scene = sceneOf(bound, "mobile").filter((element) => element.id !== "box" && element.id !== "box__label");
     expect((modelFromScene(bound, "mobile", scene).elements.arrow as LineContent).endBinding).toBe("box");
   });
+
+  it("hält Bindungen von Linien, die `restoreElements` entfernt, solange das Ziel in der Szene ist", () => {
+    const asLine = (binding: Partial<LineContent>): IllustrationConfig => ({
+      ...config,
+      elements: { ...config.elements, arrow: { ...(config.elements.arrow as LineContent), type: "line", ...binding } },
+    });
+    const bound = asLine({ startBinding: "title", endBinding: "box" });
+    // Wie nach `restoreElements(…, { repairBindings: true })`: Linien verlieren ihre Szenen-Bindungen.
+    const scene = changed(sceneOf(bound), "arrow", { startBinding: null, endBinding: null });
+    const kept = modelFromScene(bound, "desktop", scene).elements.arrow as LineContent;
+    expect(kept).toMatchObject({ type: "line", startBinding: "title", endBinding: "box" });
+
+    const boxDeleted = changed(scene, "box", { isDeleted: true });
+    expect((modelFromScene(bound, "desktop", boxDeleted).elements.arrow as LineContent).endBinding).toBeUndefined();
+
+    const arrow = { ...bound, elements: { ...bound.elements, arrow: { ...(bound.elements.arrow as LineContent), type: "arrow" as const } } };
+    const unbound = modelFromScene(arrow, "desktop", changed(sceneOf(arrow), "arrow", { startBinding: null, endBinding: null }));
+    expect(unbound.elements.arrow).not.toHaveProperty("endBinding");
+  });
 });
 
 describe("Hilfen", () => {

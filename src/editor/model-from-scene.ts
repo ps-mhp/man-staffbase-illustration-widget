@@ -217,14 +217,21 @@ function shapeFrom(
   return { content, item: itemOf(element, withScale(scale)) };
 }
 
+/**
+ * @param isLine `restoreElements(…, { repairBindings: true })` löscht Bindungen an `line`-Elementen;
+ *   deren Modell-Bindung bleibt deshalb, solange das Ziel in der Szene steht.
+ */
 function bindingFrom(
   binding: { elementId: string } | null | undefined,
   previous: string | undefined,
   targets: ReadonlySet<string>,
   inScene: ReadonlySet<string>,
+  isLine: boolean,
 ): string | undefined {
   if (binding != null && targets.has(binding.elementId)) return binding.elementId;
-  return previous !== undefined && !inScene.has(previous) ? previous : undefined;
+  if (previous === undefined) return undefined;
+  if (isLine && targets.has(previous)) return previous;
+  return !inScene.has(previous) ? previous : undefined;
 }
 
 function lineFrom(
@@ -248,8 +255,9 @@ function lineFrom(
   const h = round2(Math.max(...absolute.map((point) => point[1])) - minY);
   const relative = (value: number, min: number, size: number): number => (size === 0 ? 0 : round4((value - min) / size));
   const prev = previous?.type === "line" || previous?.type === "arrow" ? previous : undefined;
-  const startBinding = bindingFrom(element.startBinding, prev?.startBinding, targets, inScene);
-  const endBinding = bindingFrom(element.endBinding, prev?.endBinding, targets, inScene);
+  const isLine = element.type === "line";
+  const startBinding = bindingFrom(element.startBinding, prev?.startBinding, targets, inScene, isLine);
+  const endBinding = bindingFrom(element.endBinding, prev?.endBinding, targets, inScene, isLine);
   const content: LineContent = {
     type: element.type === "arrow" ? "arrow" : "line",
     points: absolute.map(([x, y]): [number, number] => [relative(x, minX, w), relative(y, minY, h)]),
