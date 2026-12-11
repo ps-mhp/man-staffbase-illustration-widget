@@ -22,7 +22,8 @@ import { FIXTURE_SPREAD_PATH, fixtureFiles, fixtureIdml, geometry, zipIdml } fro
 import { emptyConfig } from "../model/config";
 import { sampleConfig } from "../model/config.testing";
 import { IllustrationConfig } from "../model/types";
-import { ImportPanel } from "./import-panel";
+import { AI_MEDIA_HINT, ImportPanel } from "./import-panel";
+import { VECTOR_HINT, VectorImageError } from "./vector-image";
 
 const mockDrop: { onPick: ((media: PickedMedia) => void) | null } = { onPick: null };
 
@@ -47,7 +48,10 @@ jest.mock("../idml/import", () => {
   };
 });
 
-const FILE_LABEL = "IDML-Datei und Bilder";
+const FILE_LABEL = "IDML-Datei und Grafiken";
+const FOLDER_LABEL = "Ordner mit IDML-Datei und Grafiken";
+
+const fromMediathek = (fileName: string) => ({ name: `Bild für „${fileName}“ aus der Mediathek wählen` });
 
 const media = (fileName: string, url: string): PickedMedia => ({ id: fileName, url, fileName, kind: "image" });
 
@@ -71,12 +75,16 @@ function setup(
     bytes?: Uint8Array;
     client?: MediaClient;
     readFile?: (file: File) => Promise<Uint8Array>;
+    convertVector?: (file: File, frameWidth: number | undefined) => Promise<File>;
   } = {},
 ) {
   const onImport = jest.fn<void, [IllustrationConfig]>();
   const onCancel = jest.fn();
   const pick = jest.fn<void, [string, (media: PickedMedia) => void]>();
   const client = options.client ?? stubMediaClient({ uploadMedia: jest.fn(uploaded) });
+  const convertVector =
+    options.convertVector ??
+    jest.fn(async (file: File) => new File(["png"], file.name.replace(/\.[^.]+$/, ".png"), { type: "image/png" }));
   render(
     <ImportPanel
       current={options.current ?? emptyConfig()}
@@ -85,6 +93,7 @@ function setup(
       onImport={onImport}
       onCancel={onCancel}
       readFile={options.readFile ?? (async () => options.bytes ?? fixtureIdml())}
+      convertVector={convertVector}
     />,
   );
   // Auch Dateien außerhalb von `accept` (etwa `.ai`) erreichen das Panel, wie über „Alle Dateien“.
@@ -103,6 +112,7 @@ function setup(
     upload,
     choose,
     uploadMedia: client.uploadMedia as jest.Mock,
+    convertVector: convertVector as jest.Mock,
     imported: () => onImport.mock.calls.at(-1)![0],
   };
 }
@@ -119,7 +129,8 @@ describe("ImportPanel", () => {
     expect(screen.getByLabelText("Head: Webgröße (px)")).toHaveValue("22");
     expect(screen.getByLabelText("Text: Webgröße (px)")).toHaveValue("9");
     expect(screen.getByText("eMob Laden.ai")).toBeInTheDocument();
-    expect(screen.getByText("Als SVG oder PNG exportieren")).toBeInTheDocument();
+    expect(screen.getByText(AI_MEDIA_HINT)).toBeInTheDocument();
+    expect(screen.getByText("0 von 2 Bildern gefunden")).toBeInTheDocument();
     expect(screen.getByText("1 Polygon wurde als Rechteck vereinfacht.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Zeichenfläche")).toBeNull();
   });
@@ -129,7 +140,7 @@ describe("ImportPanel", () => {
     await upload();
     await user.clear(screen.getByLabelText("Text: Webgröße (px)"));
     await user.type(screen.getByLabelText("Text: Webgröße (px)"), "14");
-    await user.click(screen.getByRole("button", { name: "Bild für „Legende.png“ wählen" }));
+    await user.click(screen.getByRole("button", fromMediathek("Legende.png")));
     expect(pick).toHaveBeenCalledWith("Bild für „Legende.png“", expect.any(Function));
     act(() => pick.mock.calls[0][1](media("legende-web.png", "https://cdn.example/legende.png")));
     expect(screen.getByText("→ legende-web.png")).toBeInTheDocument();
@@ -144,7 +155,7 @@ describe("ImportPanel", () => {
     await upload();
     act(() => mockDrop.onPick!(media("eMob Laden.svg", "https://cdn.example/emob.svg")));
     expect(screen.getByText("→ eMob Laden.svg")).toBeInTheDocument();
-    expect(screen.queryByText("Als SVG oder PNG exportieren")).toBeNull();
+    expect(screen.queryByText(AI_MEDIA_HINT)).toBeNull();
     act(() => mockDrop.onPick!(media("Anderes.png", "https://cdn.example/anderes.png")));
     expect(screen.getByText("„Anderes.png“ passt zu keinem verknüpften Bild.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Importieren" }));
@@ -211,7 +222,7 @@ describe("ImportPanel", () => {
     expect(await screen.findByText("→ eMob Laden.png")).toBeInTheDocument();
     expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
     expect(uploadMedia.mock.calls.map(([file]: [File]) => file.name)).toEqual(["eMob Laden.png", "Legende.png"]);
-    expect(screen.getByText("„Anderes.png“ passt zu keinem verknüpften Bild.")).toBeInTheDocument();
+    expect(screen.getByText("Nicht zugeordnet: Anderes.png")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Importieren" }));
     expect(imported().elements.img).toEqual({
       type: "image",
@@ -232,7 +243,7 @@ describe("ImportPanel", () => {
   it("ersetzt ein zugeordnetes Bild durch ein neu hochgeladenes", async () => {
     const { upload, choose, user, pick, uploadMedia } = setup();
     await upload();
-    await user.click(screen.getByRole("button", { name: "Bild für „Legende.png“ wählen" }));
+    await user.click(screen.getByRole("button", fromMediathek("Legende.png")));
     act(() => pick.mock.calls[0][1](media("alt.png", "https://cdn.example/alt.png")));
     await choose("Legende.png");
     expect(await screen.findByText("→ Legende.png")).toBeInTheDocument();
@@ -240,14 +251,65 @@ describe("ImportPanel", () => {
     expect(uploadMedia).toHaveBeenCalledTimes(1);
   });
 
-  it("bittet bei Illustrator-, EPS- und PDF-Dateien um PNG oder SVG", async () => {
-    const { upload, choose, uploadMedia } = setup();
+  it("wandelt eine Illustrator-Datei in PNG um und lädt sie hoch", async () => {
+    const { upload, choose, uploadMedia, convertVector } = setup();
     await upload();
     await choose("eMob Laden.ai");
-    expect(
-      screen.getByText("Bitte als PNG oder SVG exportieren (z. B. InDesign → Export → HTML liefert passende PNGs)."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("→ eMob Laden.png")).toBeInTheDocument();
+    expect(convertVector).toHaveBeenCalledWith(expect.objectContaining({ name: "eMob Laden.ai" }), 200);
+    expect(uploadMedia.mock.calls.map(([file]: [File]) => file.name)).toEqual(["eMob Laden.png"]);
+  });
+
+  it("markiert eine nicht umwandelbare Illustrator-Datei als fehlend, mit Hinweis", async () => {
+    const convertVector = jest.fn(async () => {
+      throw new VectorImageError();
+    });
+    const { upload, choose, uploadMedia } = setup({ convertVector });
+    await upload();
+    await choose("eMob Laden.ai");
+    expect(await screen.findByText(VECTOR_HINT)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Datei für „eMob Laden.ai“ wählen" })).toBeInTheDocument();
     expect(uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it("nimmt einen ganzen Ordner: findet alle Bilder, wandelt die .ai um und ignoriert den Rest", async () => {
+    const { user, uploadMedia, convertVector } = setup();
+    const names = ["grafik.idml", "grafik.html", "grafik.pdf", ".DS_Store", "eMob Laden.png", "eMob Laden.ai", "Legende.png"];
+    await user.upload(
+      screen.getByLabelText(FOLDER_LABEL),
+      names.map((name) => new File(["x"], name)),
+    );
+    expect(await screen.findByText("2 Bilder gefunden")).toBeInTheDocument();
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(2));
+    expect(convertVector).toHaveBeenCalledTimes(1);
+    expect(convertVector).toHaveBeenCalledWith(expect.objectContaining({ name: "eMob Laden.ai" }), 200);
+    expect(uploadMedia.mock.calls.map(([file]: [File]) => file.name).sort()).toEqual(["Legende.png", "eMob Laden.png"]);
+    expect(screen.queryByRole("button", { name: /^Datei für/ })).toBeNull();
+    expect(screen.queryByText(/Nicht zugeordnet/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Importieren" })).toBeEnabled();
+  });
+
+  it("zeigt sichtbare Knöpfe zum Wählen von Dateien und Ordnern", async () => {
+    const { user } = setup();
+    const click = jest.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+    await user.click(screen.getByRole("button", { name: "Dateien wählen" }));
+    await user.click(screen.getByRole("button", { name: "Ordner wählen" }));
+    expect(click.mock.contexts).toEqual([screen.getByLabelText(FILE_LABEL), screen.getByLabelText(FOLDER_LABEL)]);
+    expect(screen.getByLabelText(FILE_LABEL)).toHaveAttribute("multiple");
+    expect(screen.getByLabelText(FOLDER_LABEL)).toHaveAttribute("webkitdirectory");
+    expect(screen.getByText("IDML-Datei und Grafiken hierher ziehen – auch ganze Ordner")).toBeInTheDocument();
+    click.mockRestore();
+  });
+
+  it("nimmt je fehlendem Bild eine Datei vom Rechner, auch mit anderem Namen", async () => {
+    const { upload, user, uploadMedia, convertVector } = setup();
+    await upload();
+    await user.upload(screen.getByLabelText("Datei für „Legende.png“"), new File(["x"], "irgendwas.svg"));
+    expect(await screen.findByText("→ irgendwas.svg")).toBeInTheDocument();
+    await user.upload(screen.getByLabelText("Datei für „eMob Laden.ai“"), new File(["x"], "eMob Laden.ai"));
+    expect(await screen.findByText("2 Bilder gefunden")).toBeInTheDocument();
+    expect(convertVector).toHaveBeenCalledTimes(1);
+    expect(uploadMedia).toHaveBeenCalledTimes(2);
   });
 
   it("sperrt Importieren, solange Bilder hochgeladen werden", async () => {
@@ -310,7 +372,7 @@ describe("ImportPanel", () => {
     const { upload, choose } = setup();
     await upload();
     await choose("Anderes.png", "Anderes.png");
-    expect(screen.getAllByText("„Anderes.png“ passt zu keinem verknüpften Bild.")).toHaveLength(1);
+    expect(screen.getByText("Nicht zugeordnet: Anderes.png")).toBeInTheDocument();
   });
 
   it("lässt Bilder, die während des Ladens einer neuen IDML kommen, auf diese warten", async () => {

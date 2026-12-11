@@ -12,15 +12,15 @@
  */
 
 /**
- * Import-Dialog: IDML lesen, Zeichenfläche, Webgrößen und Bilder wählen,
- * übernehmen. Bilder vom Rechner (gewählt oder hereingezogen) werden nur
- * hochgeladen, wenn ihr Name zu einer Verknüpfung passt.
+ * Import-Dialog in einem Schritt: IDML und Grafiken (auch ganze Ordner)
+ * wählen oder hereinziehen; passende Bilder werden gesucht, .ai/.pdf in PNG
+ * umgewandelt, hochgeladen und zugeordnet. Nur Fehlendes wird gezeigt.
  */
 
 import React, { ReactElement, useRef, useState } from "react";
+import { FileUp, FolderOpen } from "lucide-react";
 import { DropZone } from "@man/config-ui/drop/drop-zone";
 import { Field } from "@man/config-ui/form/field";
-import { FormSection } from "@man/config-ui/form/form-section";
 import { Note } from "@man/config-ui/form/note";
 import { Button } from "@man/config-ui/primitives/button";
 import { Input } from "@man/config-ui/primitives/input";
@@ -34,13 +34,16 @@ import { ImportResult, UnresolvedLink, importIdml } from "../idml/import";
 import { IllustrationConfig } from "../model/types";
 import { droppedFiles, hasFiles } from "./dropped-files";
 import {
+  IMAGE_FILE_ACCEPT,
   IMPORT_FILE_ACCEPT,
   applyImport,
   canvasLabel,
   defaultFontSizes,
+  imageFrameWidths,
   importErrorMessage,
   isIdmlFile,
   isUnsupportedLink,
+  isVectorFile,
   matchImages,
   matchUpload,
   readFileBytes,
@@ -49,6 +52,7 @@ import {
   toFontSizes,
   withImageType,
 } from "./import-model";
+import { VectorImageError, vectorToPng } from "./vector-image";
 
 export interface ImportPanelProps {
   current: IllustrationConfig;
@@ -58,6 +62,8 @@ export interface ImportPanelProps {
   onCancel: () => void;
   /** Nur für Tests austauschbar. */
   readFile?: (file: File) => Promise<Uint8Array>;
+  /** Nur für Tests austauschbar: .ai/.pdf → PNG. */
+  convertVector?: (file: File, frameWidth: number | undefined) => Promise<File>;
 }
 
 /** Die gelesene Datei und ihre Vorschau (Import ohne Bilder und Webgrößen). */
@@ -72,16 +78,33 @@ interface Assigned {
   fileName: string;
 }
 
-/** Ein Upload vom Rechner je Verknüpfung: läuft noch oder ist gescheitert. */
-type Upload = { busy: true } | { busy: false; error: string };
+/** Eine Datei vom Rechner je Verknüpfung: wird umgewandelt, hochgeladen oder ist gescheitert. */
+type Upload = { busy: true; step: "convert" | "upload" } | { busy: false; error: string };
 
-export const VECTOR_HINT = "Bitte als PNG oder SVG exportieren (z. B. InDesign → Export → HTML liefert passende PNGs).";
-const WAITING_HINT = "Die Bilder werden zugeordnet, sobald eine IDML-Datei geladen ist.";
+/** Die Mediathek-Leiste zeigt nur Bilder; .ai-Dateien dort lassen sich nicht wählen. */
+export const AI_MEDIA_HINT = "Mediathek zeigt nur Bilder – .ai hier per Datei wählen";
+const WAITING_HINT = "Die Grafiken werden zugeordnet, sobald eine IDML-Datei geladen ist.";
 
 const sizeTexts = (preview: ImportResult): Record<string, string> =>
   Object.fromEntries(
     Object.entries(defaultFontSizes(preview.config.textStyles)).map(([name, size]) => [name, String(size)]),
   );
+
+const plural = (count: number): string => (count === 1 ? "Bild" : "Bilder");
+
+function foundText(found: number, total: number): string {
+  return found === total ? `${total} ${plural(total)} gefunden` : `${found} von ${total} Bildern gefunden`;
+}
+
+/** Leert die Eingabe, damit dieselbe Datei erneut gewählt werden kann. */
+function takeInput(event: React.ChangeEvent<HTMLInputElement>): File[] {
+  const files = Array.from(event.target.files ?? []);
+  event.target.value = "";
+  return files;
+}
+
+// `webkitdirectory` fehlt in Reacts Typen; React reicht das Attribut so an das DOM durch.
+const FOLDER_INPUT = { webkitdirectory: "" } as React.InputHTMLAttributes<HTMLInputElement>;
 
 export function ImportPanel({
   current,
@@ -90,6 +113,7 @@ export function ImportPanel({
   onImport,
   onCancel,
   readFile = readFileBytes,
+  convertVector = vectorToPng,
 }: ImportPanelProps): ReactElement {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,11 +126,16 @@ export function ImportPanel({
   const [filesOver, setFilesOver] = useState(false);
   /** Die Verknüpfungen der geladenen Datei – für Rückrufe nach `await`. */
   const linksRef = useRef<readonly UnresolvedLink[] | null>(null);
+  /** Rahmenbreite je Verknüpfung: Zielgröße beim Umwandeln von .ai/.pdf. */
+  const widthsRef = useRef<Record<string, number>>({});
   /** Bilder, die vor der IDML kamen. */
   const pendingRef = useRef<File[]>([]);
   /** Je Verknüpfung der jüngste Upload; ältere und solche zu einer früheren Datei verfallen. */
   const uploadTokens = useRef<Record<string, object>>({});
   const dragDepth = useRef(0);
+  const filesInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const linkInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const forgetUpload = (key: string): void => {
     delete uploadTokens.current[key];
@@ -122,17 +151,27 @@ export function ImportPanel({
     setImages((current) => ({ ...current, [key]: { url: media.url, fileName: media.fileName } }));
   };
 
+  /** Wandelt .ai/.pdf um, lädt hoch und ordnet zu. */
   const uploadFor = async (link: UnresolvedLink, file: File): Promise<void> => {
     const token = {};
+    const current = (): boolean => uploadTokens.current[link.key] === token;
+    const vector = isVectorFile(file);
     uploadTokens.current[link.key] = token;
-    setUploads((current) => ({ ...current, [link.key]: { busy: true } }));
+    setUploads((all) => ({ ...all, [link.key]: { busy: true, step: vector ? "convert" : "upload" } }));
     try {
-      const media = await pickMedia(client, await client.uploadMedia(withImageType(file)), true);
-      if (uploadTokens.current[link.key] === token) assign(link.key, media);
+      let image = file;
+      if (vector) {
+        image = await convertVector(file, widthsRef.current[link.key]);
+        if (!current()) return;
+        setUploads((all) => ({ ...all, [link.key]: { busy: true, step: "upload" } }));
+      }
+      const media = await pickMedia(client, await client.uploadMedia(withImageType(image)), true);
+      if (current()) assign(link.key, media);
     } catch (err) {
-      if (uploadTokens.current[link.key] !== token) return;
-      const error = messageOf(err, `„${file.name}“ konnte nicht hochgeladen werden.`);
-      setUploads((current) => ({ ...current, [link.key]: { busy: false, error } }));
+      if (!current()) return;
+      const error =
+        err instanceof VectorImageError ? err.message : messageOf(err, `„${file.name}“ konnte nicht hochgeladen werden.`);
+      setUploads((all) => ({ ...all, [link.key]: { busy: false, error } }));
     }
   };
 
@@ -150,6 +189,11 @@ export function ImportPanel({
     },
   });
 
+  const showPreview = (preview: ImportResult): void => {
+    linksRef.current = preview.unresolvedLinks;
+    widthsRef.current = imageFrameWidths(preview.config);
+  };
+
   /** Liest die IDML; liefert ihre Verknüpfungen oder `null`, wenn sie nicht lesbar war. */
   const load = async (file: File): Promise<readonly UnresolvedLink[] | null> => {
     setError(null);
@@ -165,7 +209,7 @@ export function ImportPanel({
       setSizes(sizeTexts(preview));
       setImages({});
       setDropStatus("");
-      linksRef.current = preview.unresolvedLinks;
+      showPreview(preview);
     } catch (err) {
       setLoaded(null);
       setError(importErrorMessage(err));
@@ -174,26 +218,26 @@ export function ImportPanel({
     return linksRef.current;
   };
 
-  /** Gewählte oder abgelegte Dateien: die erste IDML laden, passende Bilder hochladen. */
+  /** Gewählte oder abgelegte Dateien: die erste IDML laden, passende Grafiken hochladen, Rest still ignorieren. */
   const takeFiles = async (files: readonly File[]): Promise<void> => {
     const sorted = sortImportFiles(files);
     const links = sorted.idml === undefined ? linksRef.current : await load(sorted.idml);
-    const images = [...pendingRef.current, ...sorted.images];
+    const candidates = [...pendingRef.current, ...sorted.images, ...sorted.vectors];
     const notes: string[] = [];
     if (sorted.idml !== undefined && sorted.ignored.some(isIdmlFile)) {
       notes.push(`Nur die erste IDML-Datei („${sorted.idml.name}“) wird importiert.`);
     }
-    if (sorted.vectors.length > 0) notes.push(VECTOR_HINT);
     if (links === null) {
-      pendingRef.current = images;
-      setFileNotes(images.length > 0 ? [...notes, WAITING_HINT] : notes);
+      pendingRef.current = candidates;
+      setFileNotes(candidates.length > 0 ? [...notes, WAITING_HINT] : notes);
       return;
     }
     pendingRef.current = [];
-    const { matched, unmatched } = matchImages(links, images);
-    const unmatchedNotes = unmatched.map((file) => `„${file.name}“ passt zu keinem verknüpften Bild.`);
-    // Gleichnamige Dateien aus verschiedenen Ordnern ergäben doppelte Hinweise.
-    setFileNotes([...new Set([...notes, ...unmatchedNotes])]);
+    const { matched, unmatched } = matchImages(links, candidates);
+    // Seiten-PDF und andere Vektordateien ohne passenden Namen gehören nicht zur Grafik.
+    const strays = [...new Set(unmatched.filter((file) => !isVectorFile(file)).map((file) => file.name))];
+    if (strays.length > 0) notes.push(`Nicht zugeordnet: ${strays.join(", ")}`);
+    setFileNotes(notes);
     for (const { link, file } of matched) void uploadFor(link, file);
   };
 
@@ -231,7 +275,7 @@ export function ImportPanel({
     try {
       const preview = importIdml(loaded.bytes, { canvasId });
       setLoaded({ ...loaded, preview, canvasId });
-      linksRef.current = preview.unresolvedLinks;
+      showPreview(preview);
       setSizes((current) => ({ ...sizeTexts(preview), ...current }));
     } catch (err) {
       setError(importErrorMessage(err));
@@ -262,7 +306,22 @@ export function ImportPanel({
   const preview = loaded?.preview;
   const styles = preview === undefined ? [] : Object.entries(preview.config.textStyles);
   const links = preview?.unresolvedLinks ?? [];
+  const found = links.filter((link) => images[link.key] !== undefined && uploads[link.key] === undefined);
+  const open = links.filter((link) => !found.includes(link));
   const uploading = Object.values(uploads).some((upload) => upload.busy);
+
+  const linkStatus = (link: UnresolvedLink): ReactElement | null => {
+    const upload = uploads[link.key];
+    if (upload?.busy === true) {
+      return (
+        <span className="illustration-import__hint">
+          {upload.step === "convert" ? "wird umgewandelt …" : "wird hochgeladen …"}
+        </span>
+      );
+    }
+    if (upload?.busy === false) return <span className="illustration-import__error">{upload.error}</span>;
+    return isUnsupportedLink(link.fileName) ? <span className="illustration-import__hint">{AI_MEDIA_HINT}</span> : null;
+  };
 
   return (
     // Die ganze Ansicht nimmt Dateien an: daneben abgelegt, öffnete der Browser sie sonst selbst.
@@ -274,66 +333,154 @@ export function ImportPanel({
       <div className="illustration-import">
         <h2 className="illustration-import__title">Aus InDesign importieren</h2>
 
-        <FormSection
-          title="Datei"
-          description="Die IDML-Datei aus InDesign (Datei → Exportieren → InDesign Markup) und die Bilder dazu. Wählen Sie alles zusammen oder ziehen Sie Dateien und Ordner hierher. Tipp: InDesign → Exportieren → HTML legt die Bilder passend benannt im Ordner „…-web-resources/image“ ab."
-        >
-          <Field label="IDML-Datei und Bilder">
-            <input
-              type="file"
-              multiple
-              accept={IMPORT_FILE_ACCEPT}
-              onChange={(event) => {
-                const files = Array.from(event.target.files ?? []);
-                // Leeren, damit dieselbe Datei erneut gewählt werden kann.
-                event.target.value = "";
-                if (files.length > 0) void takeFiles(files);
-              }}
-            />
-          </Field>
-          <p role="status" className="illustration-import__hint">
-            {fileNotes.map((note) => (
-              <span key={note} className="illustration-import__warning">
-                {note}
+        <div className={`illustration-import__drop${loaded === null ? "" : " illustration-import__drop--compact"}`}>
+          <FileUp className="illustration-import__drop-icon" aria-hidden />
+          <p className="illustration-import__drop-text">IDML-Datei und Grafiken hierher ziehen – auch ganze Ordner</p>
+          <div className="illustration-import__drop-actions">
+            <Button onClick={() => filesInput.current?.click()}>
+              <FileUp aria-hidden />
+              Dateien wählen
+            </Button>
+            <Button variant="outline" onClick={() => folderInput.current?.click()}>
+              <FolderOpen aria-hidden />
+              Ordner wählen
+            </Button>
+          </div>
+          <p className="illustration-import__hint">.ai-Dateien werden automatisch in PNG umgewandelt.</p>
+          <input
+            ref={filesInput}
+            type="file"
+            hidden
+            multiple
+            accept={IMPORT_FILE_ACCEPT}
+            aria-label="IDML-Datei und Grafiken"
+            onChange={(event) => {
+              const files = takeInput(event);
+              if (files.length > 0) void takeFiles(files);
+            }}
+          />
+          <input
+            ref={folderInput}
+            type="file"
+            hidden
+            multiple
+            {...FOLDER_INPUT}
+            aria-label="Ordner mit IDML-Datei und Grafiken"
+            onChange={(event) => {
+              const files = takeInput(event);
+              if (files.length > 0) void takeFiles(files);
+            }}
+          />
+        </div>
+
+        <p role="status" className="illustration-import__hint">
+          {fileNotes.map((note) => (
+            <span key={note} className="illustration-import__warning">
+              {note}
+            </span>
+          ))}
+        </p>
+        {error !== null && (
+          <p role="alert" className="illustration-import__error">
+            {error}
+          </p>
+        )}
+        {preview !== undefined && preview.warnings.length > 0 && (
+          <Note tone="warning" data-testid="illustration-import-warnings">
+            {preview.warnings.map((warning) => (
+              <span key={warning} className="illustration-import__warning">
+                {warning}
               </span>
             ))}
-          </p>
-          {error !== null && (
-            <p role="alert" className="illustration-import__error">
-              {error}
-            </p>
-          )}
-          {preview !== undefined && preview.warnings.length > 0 && (
-            <Note tone="warning" data-testid="illustration-import-warnings">
-              {preview.warnings.map((warning) => (
-                <span key={warning} className="illustration-import__warning">
-                  {warning}
-                </span>
-              ))}
-            </Note>
-          )}
-        </FormSection>
+          </Note>
+        )}
 
         {preview !== undefined && preview.canvasCandidates.length > 1 && (
-          <FormSection title="Welche Fläche?" description="Mehrere gefüllte Rechtecke kommen als Zeichenfläche infrage.">
-            <Field label="Zeichenfläche">
-              <select
-                className="illustration-import__select"
-                value={loaded?.canvasId}
-                onChange={(event) => chooseCanvas(event.target.value)}
-              >
-                {preview.canvasCandidates.map((id, index) => (
-                  <option key={id} value={id}>
-                    {canvasLabel(index)}
-                  </option>
+          <Field label="Zeichenfläche">
+            <select
+              className="illustration-import__select"
+              value={loaded?.canvasId}
+              onChange={(event) => chooseCanvas(event.target.value)}
+            >
+              {preview.canvasCandidates.map((id, index) => (
+                <option key={id} value={id}>
+                  {canvasLabel(index)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        {links.length > 0 && (
+          <DropZone zone={drop} busy={drop.busy} label="Bild zuordnen" data-testid="illustration-import-links">
+            <details className="illustration-import__found">
+              <summary className="illustration-import__summary">{foundText(found.length, links.length)}</summary>
+              <ul className="illustration-import__links">
+                {found.map((link) => (
+                  <li key={link.key} className="illustration-import__link">
+                    <span className="illustration-import__file">{link.fileName}</span>
+                    <span>{`→ ${images[link.key]!.fileName}`}</span>
+                  </li>
                 ))}
-              </select>
-            </Field>
-          </FormSection>
+              </ul>
+            </details>
+            {open.length > 0 && (
+              <ul className="illustration-import__links illustration-import__missing">
+                {open.map((link) => (
+                  <li key={link.key} className="illustration-import__link">
+                    <span className="illustration-import__file">{link.fileName}</span>
+                    {linkStatus(link)}
+                    <span className="illustration-import__link-actions">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Datei für „${link.fileName}“ wählen`}
+                        onClick={() => linkInputs.current[link.key]?.click()}
+                      >
+                        Datei wählen
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Bild für „${link.fileName}“ aus der Mediathek wählen`}
+                        onClick={() => pick(`Bild für „${link.fileName}“`, (media) => assign(link.key, media))}
+                      >
+                        Aus Mediathek
+                      </Button>
+                    </span>
+                    <input
+                      ref={(input) => {
+                        linkInputs.current[link.key] = input;
+                      }}
+                      type="file"
+                      hidden
+                      accept={IMAGE_FILE_ACCEPT}
+                      aria-label={`Datei für „${link.fileName}“`}
+                      onChange={(event) => {
+                        const [file] = takeInput(event);
+                        if (file !== undefined) void uploadFor(link, file);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* Sichtbar und zugleich die einzige Ansage der Zuordnung; steht von
+                Anfang an da, damit Screenreader die Änderung vorlesen. */}
+            <p role="status" className="illustration-import__hint">
+              {dropStatus}
+            </p>
+            {drop.error !== null && (
+              <p role="alert" className="illustration-import__error">
+                {drop.error}
+              </p>
+            )}
+          </DropZone>
         )}
 
         {styles.length > 0 && (
-          <FormSection title="Schriftgrößen fürs Web" description="Druckgröße aus InDesign, daneben die Größe im Web.">
+          <details className="illustration-import__sizes">
+            <summary className="illustration-import__summary">Schriftgrößen fürs Web</summary>
             <table className="illustration-import__table">
               <thead>
                 <tr>
@@ -362,64 +509,7 @@ export function ImportPanel({
                 ))}
               </tbody>
             </table>
-          </FormSection>
-        )}
-
-        {links.length > 0 && (
-          <FormSection
-            title="Verknüpfte Bilder"
-            description="Bilder vom Rechner mit gleichem Namen (Endung egal) lädt der Import beim Wählen oder Hereinziehen hoch und ordnet sie zu – etwa aus dem Ordner „…-web-resources/image“ des HTML-Exports. Sie können je Bild auch eine Datei aus der Mediathek wählen oder aus der Leiste hierher ziehen."
-          >
-            <DropZone
-              zone={drop}
-              busy={drop.busy}
-              label="Bild zuordnen"
-              data-testid="illustration-import-links"
-            >
-              <ul className="illustration-import__links">
-                {links.map((link) => {
-                  const assigned = images[link.key];
-                  const upload = uploads[link.key];
-                  return (
-                    <li key={link.key} className="illustration-import__link">
-                      <span className="illustration-import__file">{link.fileName}</span>
-                      {upload?.busy === true ? (
-                        <span className="illustration-import__hint">wird hochgeladen …</span>
-                      ) : assigned !== undefined ? (
-                        <span>{`→ ${assigned.fileName}`}</span>
-                      ) : (
-                        <span className="illustration-import__hint">
-                          {isUnsupportedLink(link.fileName) ? "Als SVG oder PNG exportieren" : "noch keine Datei"}
-                        </span>
-                      )}
-                      {upload?.busy === false && <span className="illustration-import__error">{upload.error}</span>}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Bild für „${link.fileName}“ wählen`}
-                        onClick={() => pick(`Bild für „${link.fileName}“`, (media) => assign(link.key, media))}
-                      >
-                        Wählen
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {/* Sichtbar und zugleich die einzige Ansage der Zuordnung; steht von
-                  Anfang an da, damit Screenreader die Änderung vorlesen. */}
-              <p role="status" className="illustration-import__hint">
-                {dropStatus}
-              </p>
-              {drop.error !== null && (
-                <p role="alert" className="illustration-import__error">
-                  {drop.error}
-                </p>
-              )}
-            </DropZone>
-            <p className="illustration-import__hint">
-              Bilder ohne Datei bleiben leer und lassen sich später rechts unter „Bilder ohne Datei“ wählen.
-            </p>
-          </FormSection>
+          </details>
         )}
 
         {confirming && (

@@ -37,7 +37,7 @@ export function toFontSizes(texts: Readonly<Record<string, string>>): Record<str
   return sizes;
 }
 
-/** Illustrator-Dateien kann der Browser nicht zeigen. */
+/** Verknüpfung auf eine Illustrator-Datei: die Mediathek-Leiste bietet solche Dateien nicht an. */
 export const isUnsupportedLink = (fileName: string): boolean => /\.ai$/i.test(fileName);
 
 /** Die Verknüpfung, die wie die Datei heißt – Endung und Groß-/Kleinschreibung egal. */
@@ -56,15 +56,21 @@ const IMAGE_TYPES: Readonly<Record<string, string>> = {
   gif: "image/gif",
 };
 
-/** Für das `accept` der Datei-Eingabe. */
-export const IMPORT_FILE_ACCEPT = [".idml", ...Object.keys(IMAGE_TYPES).map((ext) => `.${ext}`)].join(",");
+/** Illustrator- und PDF-Dateien wandelt der Import im Browser in PNG um. */
+const VECTOR_EXTENSIONS = new Set(["ai", "pdf"]);
+
+/** Für die Wahl eines einzelnen Bildes zu einer Verknüpfung. */
+export const IMAGE_FILE_ACCEPT = [...Object.keys(IMAGE_TYPES), ...VECTOR_EXTENSIONS].map((ext) => `.${ext}`).join(",");
+
+/** Für das `accept` der Datei-Eingabe des Imports. */
+export const IMPORT_FILE_ACCEPT = `.idml,${IMAGE_FILE_ACCEPT}`;
 
 const extensionOf = (name: string): string => /\.([^.]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
 
 export const isIdmlFile = (file: { name: string }): boolean => extensionOf(file.name) === "idml";
 
-/** Druckformate, die der Browser nicht zeigt; sie müssen vorher exportiert werden. */
-const VECTOR_EXTENSIONS = new Set(["ai", "eps", "pdf"]);
+/** Muss vor dem Hochladen in PNG umgewandelt werden. */
+export const isVectorFile = (file: { name: string }): boolean => VECTOR_EXTENSIONS.has(extensionOf(file.name));
 
 export interface SortedFiles<F extends { name: string }> {
   /** Die erste IDML; weitere landen in `ignored`. */
@@ -92,19 +98,54 @@ export interface ImageMatches<F extends { name: string }> {
   unmatched: F[];
 }
 
-/** Ordnet Bilder über den Namen zu; passen mehrere zu einer Verknüpfung, gilt das letzte. */
+/**
+ * Rang einer Datei für eine Verknüpfung, kleiner ist besser: das Original
+ * selbst ist am schärfsten, dann SVG, dann Pixelbilder, zuletzt PDF/AI.
+ */
+function rankOf(link: UnresolvedLink, fileName: string): number {
+  if (fileName.toLowerCase() === link.fileName.toLowerCase()) return 0;
+  const ext = extensionOf(fileName);
+  if (ext === "svg") return 1;
+  return VECTOR_EXTENSIONS.has(ext) ? 3 : 2;
+}
+
+/** Ordnet Bilder über den Namen zu; je Verknüpfung gewinnt der beste Rang, bei Gleichstand das letzte. */
 export function matchImages<F extends { name: string }>(
   links: readonly UnresolvedLink[],
   images: readonly F[],
 ): ImageMatches<F> {
-  const byKey = new Map<string, { link: UnresolvedLink; file: F }>();
+  const byKey = new Map<string, { link: UnresolvedLink; file: F; rank: number }>();
   const unmatched: F[] = [];
   for (const file of images) {
     const link = matchUpload(links, file.name);
-    if (link === undefined) unmatched.push(file);
-    else byKey.set(link.key, { link, file });
+    if (link === undefined) {
+      unmatched.push(file);
+      continue;
+    }
+    const rank = rankOf(link, file.name);
+    const best = byKey.get(link.key);
+    if (best === undefined || rank <= best.rank) byKey.set(link.key, { link, file, rank });
   }
-  return { matched: links.flatMap((link) => byKey.get(link.key) ?? []), unmatched };
+  return {
+    matched: links.flatMap((link) => {
+      const match = byKey.get(link.key);
+      return match === undefined ? [] : [{ link: match.link, file: match.file }];
+    }),
+    unmatched,
+  };
+}
+
+/** Größte Rahmenbreite je verknüpftem Bild (Schlüssel = `alt`, wie `importIdml` ihn setzt). */
+export function imageFrameWidths(config: IllustrationConfig): Record<string, number> {
+  const widths: Record<string, number> = {};
+  for (const layout of Object.values(config.layouts)) {
+    for (const item of layout?.items ?? []) {
+      const element = config.elements[item.id];
+      if (element?.type !== "image") continue;
+      widths[element.alt] = Math.max(widths[element.alt] ?? 0, item.w);
+    }
+  }
+  return widths;
 }
 
 /** Ohne MIME-Typ legte die Mediathek die Datei nicht als Bild an (`uploadMedia` liest `file.type`). */

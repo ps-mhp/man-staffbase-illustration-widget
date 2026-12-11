@@ -41,12 +41,12 @@ function Harness(): React.ReactElement {
   );
 }
 
-it("öffnet „Wählen“ im Import als Leiste im Rahmen", async () => {
+it("öffnet „Aus Mediathek“ im Import als Leiste im Rahmen", async () => {
   const user = userEvent.setup();
   render(<Harness />);
   await user.click(screen.getByRole("button", { name: "Aus InDesign importieren (.idml)" }));
-  await user.upload(screen.getByLabelText("IDML-Datei und Bilder"), new File([new Uint8Array(fixtureIdml())], "grafik.idml"));
-  await user.click(await screen.findByRole("button", { name: "Bild für „Legende.png“ wählen" }));
+  await user.upload(screen.getByLabelText("IDML-Datei und Grafiken"), new File([new Uint8Array(fixtureIdml())], "grafik.idml"));
+  await user.click(await screen.findByRole("button", { name: "Bild für „Legende.png“ aus der Mediathek wählen" }));
   const panel = screen.getByRole("complementary", { name: "Bild für „Legende.png“" });
   expect(panel.querySelector("[data-layout='panel']")).not.toBeNull();
   expect(screen.queryByRole("dialog", { name: "Staffbase Medien" })).toBeNull();

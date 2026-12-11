@@ -142,6 +142,65 @@
   font-weight: 600;
 }
 
+// Große Ablagefläche mit Knöpfen; nach dem Laden der IDML kleiner.
+.illustration-import__drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 24px;
+  border: 2px dashed currentColor;
+  border-radius: 8px;
+  text-align: center;
+  opacity: 0.9;
+}
+
+.illustration-import__drop--compact {
+  padding: 16px;
+  gap: 8px;
+}
+
+.illustration-import__drop-icon {
+  width: 40px;
+  height: 40px;
+  opacity: 0.6;
+
+  .illustration-import__drop--compact & {
+    display: none;
+  }
+}
+
+.illustration-import__drop-text {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.illustration-import__drop-actions,
+.illustration-import__link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.illustration-import__link-actions {
+  margin-left: auto;
+}
+
+.illustration-import__summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.illustration-import__found .illustration-import__links {
+  margin-top: 8px;
+}
+
+.illustration-import__missing {
+  margin-top: 12px;
+}
+
 .illustration-import__error {
   margin: 0;
   font-size: 13px;

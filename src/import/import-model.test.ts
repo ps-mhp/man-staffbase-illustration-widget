@@ -20,6 +20,7 @@ import {
   applyImport,
   canvasLabel,
   defaultFontSizes,
+  imageFrameWidths,
   importErrorMessage,
   isUnsupportedLink,
   matchImages,
@@ -76,13 +77,13 @@ describe("Bildzuordnung", () => {
 describe("Dateien vom Rechner", () => {
   const named = (name: string) => ({ name });
 
-  it("trennt die erste IDML, Bilder, Vektordateien und Übriges", () => {
-    const files = ["a.idml", "x.png", "y.JPG", "z.ai", "b.IDML", "q.pdf", "v.eps", "s.svg", "w.webp", "g.gif", "j.jpeg", "seite.html"].map(named);
+  it("trennt die erste IDML, Bilder, umwandelbare Vektordateien und Übriges", () => {
+    const files = ["a.idml", "x.png", "y.JPG", "z.ai", "b.IDML", "q.pdf", "v.eps", "s.svg", "w.webp", "g.gif", "j.jpeg", "seite.html", ".DS_Store"].map(named);
     expect(sortImportFiles(files)).toEqual({
       idml: named("a.idml"),
       images: ["x.png", "y.JPG", "s.svg", "w.webp", "g.gif", "j.jpeg"].map(named),
-      vectors: ["z.ai", "q.pdf", "v.eps"].map(named),
-      ignored: ["b.IDML", "seite.html"].map(named),
+      vectors: ["z.ai", "q.pdf"].map(named),
+      ignored: ["b.IDML", "v.eps", "seite.html", ".DS_Store"].map(named),
     });
   });
 
@@ -99,10 +100,29 @@ describe("Dateien vom Rechner", () => {
     expect(result.unmatched).toEqual([named("Anderes.png")]);
   });
 
-  it("lädt je Verknüpfung nur das letzte passende Bild", () => {
-    const result = matchImages(fixture.unresolvedLinks, ["Legende.png", "Legende.svg"].map(named));
-    expect(result.matched.map((match) => match.file.name)).toEqual(["Legende.svg"]);
-    expect(result.unmatched).toEqual([]);
+  it("nimmt je Verknüpfung den genauen Dateinamen, dann SVG, dann Pixelbild, dann PDF/AI", () => {
+    const links = [{ key: "Motiv", fileName: "Motiv.ai" }, { key: "Foto", fileName: "Foto.tif" }];
+    const pick = (names: string[]) => matchImages(links, names.map(named)).matched.map((match) => match.file.name);
+    expect(pick(["Motiv.png", "Motiv.svg", "motiv.AI", "Motiv.pdf"])).toEqual(["motiv.AI"]);
+    expect(pick(["Motiv.png", "Motiv.pdf", "Motiv.svg"])).toEqual(["Motiv.svg"]);
+    expect(pick(["Motiv.pdf", "Motiv.webp"])).toEqual(["Motiv.webp"]);
+    expect(pick(["Motiv.pdf"])).toEqual(["Motiv.pdf"]);
+    expect(pick(["Foto.pdf", "Foto.jpg"])).toEqual(["Foto.jpg"]);
+  });
+
+  it("nimmt bei gleichem Rang das letzte passende Bild", () => {
+    const result = matchImages(fixture.unresolvedLinks, ["Legende.svg", "legende.SVG"].map(named));
+    expect(result.matched.map((match) => match.file.name)).toEqual(["legende.SVG"]);
+  });
+
+  it("hält die Seiten-PDF neben der IDML nicht für ein Bild", () => {
+    const result = matchImages(fixture.unresolvedLinks, ["grafik.pdf", "Legende.png"].map(named));
+    expect(result.matched.map((match) => match.file.name)).toEqual(["Legende.png"]);
+    expect(result.unmatched).toEqual([named("grafik.pdf")]);
+  });
+
+  it("kennt die Rahmenbreite jedes verknüpften Bildes", () => {
+    expect(imageFrameWidths(fixture.config)).toEqual({ "eMob Laden": 200, Legende: 100 });
   });
 
   it("ergänzt einen fehlenden Bildtyp, damit die Mediathek ein Bild anlegt", () => {
