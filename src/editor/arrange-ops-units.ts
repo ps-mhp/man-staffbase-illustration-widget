@@ -45,6 +45,8 @@ export interface ArrangeElement {
   readonly points?: readonly (readonly [number, number])[];
   readonly startBinding?: { readonly elementId: string } | null;
   readonly endBinding?: { readonly elementId: string } | null;
+  /** Rechtwinkliger Pfeil (Excalidraw `elbowed`). */
+  readonly elbowed?: boolean;
 }
 
 export type SelectedIds = Readonly<Record<string, boolean>>;

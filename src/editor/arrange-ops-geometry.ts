@@ -15,11 +15,13 @@
  * Geometrie des Anordnens: sichtbare Boxen (auch gedreht), Linien als
  * Punkte, und wie Beschriftungen und angedockte Verbinder geänderten
  * Formen folgen. Excalidraw täte das nur beim Ziehen; `restoreElements`
- * repariert nur die Verweise, nicht die Punkte.
+ * repariert nur die Verweise, nicht die Punkte. Rechtwinklige Pfeile, deren
+ * Strecken dabei schief würden, führt `applyMoves` neu (`repairedElbow`).
  */
 
 import { round2 } from "../model/round";
 import { ArrangeElement, ArrangeOptions, ConnectorBindings, RANDOM_STAMP, isLinear, stamped } from "./arrange-ops-units";
+import { repairedElbow } from "./connect-ops";
 import { Point, rotatePoint } from "./scene-from-model";
 
 const FULL = Math.PI * 2;
@@ -196,6 +198,26 @@ function followers<E extends ArrangeElement>(
   return follow;
 }
 
+/**
+ * Rechtwinklige Pfeile unter den geänderten Elementen, deren Strecken nicht
+ * mehr waagerecht oder senkrecht sind (etwa weil nur ein angedocktes Ende
+ * gewandert ist): neu geführt zwischen denselben Enden, an den Formen in
+ * ihrer neuen Lage. So bleibt der Undo-Schritt der Leiste der einzige.
+ */
+function rerouted<E extends ArrangeElement>(elements: readonly E[], all: ReadonlyMap<string, Geometry>): Map<string, Geometry> {
+  const placed = elements.map((element) => {
+    const geometry = all.get(element.id);
+    return geometry === undefined ? element : { ...element, ...rounded(geometry) };
+  });
+  const routes = new Map<string, Geometry>();
+  for (const element of placed) {
+    if (!all.has(element.id) || element.isDeleted || element.type !== "arrow" || element.elbowed !== true) continue;
+    const route = repairedElbow(element, placed);
+    if (route !== undefined) routes.set(element.id, route);
+  }
+  return routes;
+}
+
 /** Setzt `moves` samt Folgen und zählt die geänderten Elemente hoch. */
 export function applyMoves<E extends ArrangeElement>(
   elements: readonly E[],
@@ -204,9 +226,10 @@ export function applyMoves<E extends ArrangeElement>(
 ): readonly E[] {
   if (moves.size === 0) return elements;
   const all = new Map([...followers(elements, moves, bindings), ...moves]);
+  const routes = rerouted(elements, all);
   return elements.map((element) => {
     const geometry = all.get(element.id);
-    return geometry === undefined ? element : stamped(element, { ...rounded(geometry) }, stamp);
+    return geometry === undefined ? element : stamped(element, { ...rounded(geometry), ...routes.get(element.id) }, stamp);
   });
 }
 

@@ -170,8 +170,9 @@ function unsupportedUpdates(element: ExcalidrawElement): Record<string, unknown>
  * Entfernt `drop`, löst Text von Linien, stellt Text auf Helvetica, setzt
  * nicht speicherbare Eigenschaften zurück, gibt umgefärbten Icons die
  * Datei `iconFileIds` ihrer Farbe und führt rechtwinklige Pfeile mit
- * schiefen Strecken neu (etwa wenn „Ausrichten“ nur ihre angedockten Enden
- * verschoben hat); `null`, wenn nichts zu tun ist.
+ * schiefen Strecken neu; `null`, wenn nichts zu tun ist. Das Anordnen der
+ * Leiste führt solche Pfeile schon selbst (`arrange-ops-geometry.ts`); hier
+ * bleibt es das Sicherheitsnetz für alles andere.
  */
 function repaired(
   elements: readonly ExcalidrawElement[],
