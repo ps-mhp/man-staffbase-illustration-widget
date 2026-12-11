@@ -165,7 +165,7 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
       <div className="illustration-editor" data-testid="illustration-editor">
         <style>{css}</style>
         <div className="illustration-editor__start">
-          <p>Noch keine Grafik. Womit möchtest du beginnen?</p>
+          <p>Noch keine Grafik. Womit möchten Sie beginnen?</p>
           <div className="illustration-editor__start-actions">
             <Button onClick={() => update(withBlankCanvas)}>Leere Zeichenfläche</Button>
             {importButton("outline")}

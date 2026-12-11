@@ -28,8 +28,9 @@ export function IllustrationEditorHelp(): ReactElement {
         zum Umbauen.
       </li>
       <li>
-        Texte, Formen, Linien und Pfeile zeichnest du direkt auf der Fläche. Text löschen oder umstellen wirkt in
-        allen Layouts, Verschieben und Größe nur im gewählten.
+        Texte, Formen, Linien und Pfeile zeichnen Sie direkt auf der Fläche. Text ändern wirkt in allen Layouts;
+        Löschen im Reiter <strong>Desktop</strong> entfernt überall, im Reiter <strong>Mobil</strong> blendet es nur
+        aus. Verschieben und Größe wirken nur im gewählten Reiter.
       </li>
       <li>
         Die <strong>Farbleiste</strong> über der Fläche färbt die Auswahl mit den MAN-Farben; jede andere Farbe
