@@ -51,6 +51,7 @@ import {
   withBlankCanvas,
 } from "./editor-ops";
 import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
+import { FitPreview } from "./fit-preview";
 import { useImageSlotPicker } from "./image-slot";
 import { SettingsPanel } from "./settings-panel";
 
@@ -234,7 +235,7 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
             <SettingsPanel config={value} breakpoint={tab} update={update} pickImage={pickImage} />
           </InspectorPanel>
         }
-        preview={<Illustration config={value} />}
+        preview={<FitPreview config={value} />}
       >
         <div className="illustration-editor__main">
           <ToolTabs aria-label="Layout" tabs={TABS} value={tab} onChange={switchTab} actions={importButton("ghost")}>

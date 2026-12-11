@@ -120,6 +120,25 @@
   max-width: 390px;
 }
 
+// Nur Vorschau: eingepasste Texte gelb, überlaufende rot umranden. Die Linie
+// liegt am HTML-Kasten im foreignObject, Konturen an SVG-Elementen zeichnen
+// Browser uneinheitlich.
+.illustration-editor__fit-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  foreignObject[data-fit]:not([data-overflow]) > .illustration__text {
+    outline: 2px dashed #ffcd00;
+    outline-offset: -1px;
+  }
+
+  foreignObject[data-overflow] > .illustration__text {
+    outline: 2px dashed #e40045;
+    outline-offset: -1px;
+  }
+}
+
 // Ganze Hauptfläche des Imports: Ablagefläche für Dateien vom Rechner.
 .illustration-import-area {
   box-sizing: border-box;
