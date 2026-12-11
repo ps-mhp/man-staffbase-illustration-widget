@@ -73,12 +73,34 @@
   padding: 8px;
 }
 
-.illustration-editor__toolbar,
 .illustration-editor__colors {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+// Werkzeugleiste (`toolbar.tsx`): Gruppen mit Trennstrich davor, die Ansicht
+// rechts. Der Strich vor der ersten Gruppe entfällt.
+.illustration-toolbar__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.illustration-toolbar > .illustration-toolbar__separator:first-child {
+  display: none;
+}
+
+.illustration-toolbar__separator--end {
+  margin-left: auto;
+}
+
+// Breite für „3000 %“, damit die Leiste beim Zoomen nicht springt.
+.illustration-toolbar__zoom {
+  min-width: 64px;
+  font-variant-numeric: tabular-nums;
 }
 
 .illustration-editor__stage {

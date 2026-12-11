@@ -23,17 +23,20 @@ import { emptyConfig } from "../model/config";
 import { sampleConfig } from "../model/config.testing";
 import { IllustrationConfig } from "../model/types";
 import { IllustrationEditor } from "./illustration-editor";
+import type { FakeCanvas } from "./toolbar-state.testing";
 
 interface MockCanvasProps {
   breakpoint: string;
   onChange: (config: IllustrationConfig) => void;
-  onApi?: (api: unknown) => void;
-  onSelectionChange?: (ids: string[]) => void;
+  onReady?: (api: unknown) => void;
   onForeignImages?: (count: number) => void;
 }
 
-const mockCanvas: { props: MockCanvasProps | null; mounts: number } = { props: null, mounts: 0 };
-const mockApi: { getSceneElements: () => unknown[] } = { getSceneElements: () => [] };
+const mockCanvas: { props: MockCanvasProps | null; mounts: number; fake: FakeCanvas | null } = {
+  props: null,
+  mounts: 0,
+  fake: null,
+};
 const mockApplySceneColor = jest.fn();
 const mockOpenMedia = jest.fn<void, [OpenMediaOptions]>();
 
@@ -42,10 +45,13 @@ jest.mock("./excalidraw-host", () => {
   return {
     ExcalidrawCanvas: (props: MockCanvasProps) => {
       mockCanvas.props = props;
-      // Excalidraw ruft `excalidrawAPI` im Konstruktor auf, also beim Rendern.
-      props.onApi?.(mockApi);
+      // Die Fläche meldet ihre API, sobald die Szene geladen ist; jede neue Fläche eine neue.
       mockReact.useEffect(() => {
         mockCanvas.mounts += 1;
+        const { fakeCanvas: mockFakeCanvas } =
+          jest.requireActual<typeof import("./toolbar-state.testing")>("./toolbar-state.testing");
+        mockCanvas.fake = mockFakeCanvas();
+        props.onReady?.(mockCanvas.fake.api);
       }, []);
       return mockReact.createElement("div", { "data-testid": "canvas", "data-breakpoint": props.breakpoint });
     },
@@ -111,7 +117,7 @@ function setup(initial: IllustrationConfig) {
 beforeEach(() => {
   mockCanvas.props = null;
   mockCanvas.mounts = 0;
-  mockApi.getSceneElements = () => [];
+  mockCanvas.fake = null;
   mockApplySceneColor.mockReset();
   mockOpenMedia.mockReset();
   mockImport.props = null;
@@ -158,12 +164,41 @@ describe("IllustrationEditor", () => {
   it("färbt die Auswahl über die CI-Farbleiste", async () => {
     const { user } = setup(sampleConfig());
     expect(screen.getByTestId("illustration-stroke-options")).toBeDisabled();
-    mockApi.getSceneElements = () => [{ id: "box", strokeColor: "#000000", backgroundColor: "#E40045" }];
-    act(() => mockCanvas.props!.onSelectionChange!(["box"]));
+    const box = { id: "box", type: "rectangle", version: 1, strokeColor: "#000000", backgroundColor: "#E40045" };
+    act(() => mockCanvas.fake!.change({ selectedElementIds: { box: true } }, [box]));
     expect(screen.getByTestId("illustration-stroke-options")).toBeEnabled();
     await user.click(screen.getByTestId("illustration-stroke-options"));
     await user.click(screen.getByTestId("illustration-stroke-swatch-e40045"));
-    expect(mockApplySceneColor).toHaveBeenCalledWith(mockApi, "stroke", "#e40045");
+    expect(mockApplySceneColor).toHaveBeenCalledWith(mockCanvas.fake!.api, "stroke", "#e40045");
+  });
+
+  it("zeigt die Werkzeugleiste und wählt Werkzeuge auf der Fläche", async () => {
+    const { user } = setup(sampleConfig());
+    expect(screen.getByRole("toolbar", { name: "Zeichnen" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Rechteck" }));
+    expect(mockCanvas.fake!.setActiveTool).toHaveBeenCalledWith({ type: "rectangle" });
+    expect(screen.getByRole("button", { name: "Rechteck" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("sperrt die Leiste ohne Fläche und nimmt nach dem Reiterwechsel die neue Fläche", async () => {
+    const config = { ...sampleConfig(), layouts: { ...sampleConfig().layouts, mobile: sampleConfig().layouts.desktop } };
+    const { user } = setup(config);
+    const desktop = mockCanvas.fake!;
+    await user.click(screen.getByRole("tab", { name: "Mobil" }));
+    const mobile = mockCanvas.fake!;
+    expect(mobile).not.toBe(desktop);
+    expect(desktop.listeners()).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Ellipse" }));
+    expect(mobile.setActiveTool).toHaveBeenCalledWith({ type: "ellipse" });
+    expect(desktop.setActiveTool).not.toHaveBeenCalled();
+  });
+
+  it("sperrt die Leiste, solange Mobil die Desktop-Grafik zeigt", async () => {
+    const { user } = setup(sampleConfig());
+    await user.click(screen.getByRole("tab", { name: "Mobil" }));
+    expect(screen.getByRole("button", { name: "Rechteck" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Bild einfügen" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Vergrößern" })).toBeDisabled();
   });
 
   it("meldet entfernte Bilder ohne Mediathek-Datei", () => {

@@ -13,8 +13,8 @@
 
 /**
  * Der Editor im Config-Modal: Startauswahl, Reiter Desktop | Mobil, die
- * Fläche (Excalidraw), CI-Farbleiste, Bilder aus der Mediathek und die
- * Seitenleiste. Kommt nur im Modal (`illustration-dialog.tsx`).
+ * Werkzeugleiste (`toolbar.tsx`), die Fläche (Excalidraw), Bilder aus der
+ * Mediathek und die Seitenleiste. Kommt nur im Modal (`illustration-dialog.tsx`).
  */
 
 import React, { ReactElement, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -38,11 +38,9 @@ import { Breakpoint, IllustrationConfig } from "../model/types";
 import { Illustration } from "../render/illustration";
 import { ImportPanel } from "../import/import-panel";
 import editorCss from "../styles/editor.scss";
-import { ColorBar, usedColors } from "./color-tools";
 import {
   BREAKPOINTS,
   BREAKPOINT_LABEL,
-  ColorTarget,
   ConfigUpdate,
   addImage,
   hasLayout,
@@ -50,10 +48,11 @@ import {
   newElementId,
   withBlankCanvas,
 } from "./editor-ops";
-import { ExcalidrawCanvas, applySceneColor } from "./excalidraw-host";
+import { ExcalidrawCanvas } from "./excalidraw-host";
 import { FitPreview } from "./fit-preview";
 import { useImageSlotPicker } from "./image-slot";
 import { SettingsPanel } from "./settings-panel";
+import { EditorToolbar } from "./toolbar";
 
 export { IllustrationEditorHelp } from "./illustration-editor-help";
 
@@ -64,15 +63,6 @@ export interface IllustrationEditorProps
 }
 
 const TABS: readonly ToolTab<Breakpoint>[] = BREAKPOINTS.map((id) => ({ id, label: BREAKPOINT_LABEL[id] }));
-
-/** Farben des ersten gewählten Elements; `count` 0 = nichts gewählt. */
-interface Picked {
-  count: number;
-  stroke?: string;
-  fill?: string;
-}
-
-const NOTHING: Picked = { count: 0 };
 
 /**
  * Ändert über den jüngsten Stand. Rückrufe, die die Mediathek beim Öffnen
@@ -103,9 +93,9 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
   const [tab, setTab] = useState<Breakpoint>(value.base);
   const [generation, setGeneration] = useState(0);
   const [importing, setImporting] = useState(false);
-  const [picked, setPicked] = useState<Picked>(NOTHING);
   const [foreign, setForeign] = useState(0);
-  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  /** Die geladene Fläche; `null` nach Reiterwechsel oder Import, bis die neue sich meldet. */
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const shown = hasLayout(value, tab);
 
   const slots = useImageSlotPicker(client, openMedia);
@@ -117,21 +107,8 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
   const drop = useMediaDrop({ client, adapter: slots.adapter, onPick: insertImage, disabled: !shown });
 
   const switchTab = (next: Breakpoint): void => {
-    apiRef.current = null;
-    setPicked(NOTHING);
+    setApi(null);
     setTab(next);
-  };
-
-  const selectionChanged = useCallback((ids: string[]) => {
-    const first = apiRef.current?.getSceneElements().find((element) => element.id === ids[0]);
-    setPicked(ids.length === 0 ? NOTHING : { count: ids.length, stroke: first?.strokeColor, fill: first?.backgroundColor });
-  }, []);
-
-  const applyColor = (target: ColorTarget, color: string): void => {
-    const api = apiRef.current;
-    if (api === null) return;
-    applySceneColor(api, target, color);
-    setPicked((current) => (target === "stroke" ? { ...current, stroke: color } : { ...current, fill: color }));
   };
 
   const importButton = (variant: "outline" | "ghost") => (
@@ -152,8 +129,7 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
             pick={pickImage}
             onImport={(config) => {
               update(() => config);
-              apiRef.current = null;
-              setPicked(NOTHING);
+              setApi(null);
               setTab(config.base);
               setGeneration((current) => current + 1);
               setImporting(false);
@@ -197,10 +173,7 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
         config={value}
         breakpoint={tab}
         onChange={(next) => update(() => next)}
-        onApi={(api) => {
-          apiRef.current = api;
-        }}
-        onSelectionChange={selectionChanged}
+        onReady={setApi}
         onForeignImages={setForeign}
       />
       {drop.error !== null && (
@@ -239,23 +212,14 @@ export function IllustrationEditor({ value, onChange, mediaClient }: Illustratio
       >
         <div className="illustration-editor__main">
           <ToolTabs aria-label="Layout" tabs={TABS} value={tab} onChange={switchTab} actions={importButton("ghost")}>
-            <div className="illustration-editor__toolbar">
-              <ColorBar
-                disabled={!shown || picked.count === 0}
-                stroke={picked.stroke}
-                fill={picked.fill}
-                recent={usedColors(value)}
-                onApply={applyColor}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!shown}
-                onClick={() => pickImage("Bild einfügen", insertImage)}
-              >
-                Bild einfügen
-              </Button>
-            </div>
+            <EditorToolbar
+              api={shown ? api : null}
+              config={value}
+              breakpoint={tab}
+              update={update}
+              pickImage={pickImage}
+              insertImage={insertImage}
+            />
           </ToolTabs>
           {slots.status !== null && (
             <p role="status" className="illustration-editor__status">

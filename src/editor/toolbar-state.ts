@@ -20,7 +20,7 @@
  * `ToolbarGroupProps` bekommt jede Gruppe der Leiste (`toolbar-*.tsx`).
  */
 
-import { useEffect, useState } from "react";
+import { ReactElement, useEffect, useState } from "react";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI, ToolType } from "@excalidraw/excalidraw/types";
 import { PickedMedia } from "@shared/media/media-picker";
@@ -136,3 +136,6 @@ export interface ToolbarGroupProps {
   /** Legt ein gewähltes Medium als Bild in die Mitte des Layouts. */
   insertImage: (media: PickedMedia) => void;
 }
+
+/** Eine Gruppe der Werkzeugleiste (`toolbar-*.tsx`); `null`, wenn sie nichts zeigt. */
+export type ToolbarGroupComponent = (props: ToolbarGroupProps) => ReactElement | null;

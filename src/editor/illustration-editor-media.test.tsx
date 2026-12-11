@@ -37,7 +37,16 @@ jest.mock("../import/vector-image", () => ({
 
 jest.mock("./excalidraw-host", () => {
   const mockReact = jest.requireActual<typeof import("react")>("react");
-  return { ExcalidrawCanvas: () => mockReact.createElement("div"), applySceneColor: jest.fn() };
+  const { fakeCanvas: mockFakeCanvas } =
+    jest.requireActual<typeof import("./toolbar-state.testing")>("./toolbar-state.testing");
+  return {
+    // Meldet sich wie die echte Fläche, sobald sie geladen ist.
+    ExcalidrawCanvas: ({ onReady }: { onReady?: (api: unknown) => void }) => {
+      mockReact.useEffect(() => onReady?.(mockFakeCanvas().api), [onReady]);
+      return mockReact.createElement("div");
+    },
+    applySceneColor: jest.fn(),
+  };
 });
 
 function Harness({ client = stubMediaClient(), initial = emptyConfig() }: { client?: MediaClient; initial?: IllustrationConfig }): React.ReactElement {
