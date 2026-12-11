@@ -73,6 +73,10 @@ export function usedColors(config: IllustrationConfig): string[] {
 
 export interface ColorBarProps {
   disabled: boolean;
+  /** Nur die Linienfarbe sperren, etwa wenn nur Bilder gewählt sind. */
+  strokeDisabled?: boolean;
+  /** Nur die Füllung sperren, etwa wenn keine Fläche gewählt ist. */
+  fillDisabled?: boolean;
   /** Linienfarbe des ersten gewählten Elements. */
   stroke?: string;
   /** Füllung des ersten gewählten Elements. */
@@ -82,14 +86,22 @@ export interface ColorBarProps {
 }
 
 /** CI-Farbleiste über der Fläche: färbt die Auswahl in Excalidraw. */
-export function ColorBar({ disabled, stroke, fill, recent, onApply }: ColorBarProps): ReactElement {
+export function ColorBar({
+  disabled,
+  strokeDisabled = false,
+  fillDisabled = false,
+  stroke,
+  fill,
+  recent,
+  onApply,
+}: ColorBarProps): ReactElement {
   return (
     <div className="illustration-editor__colors" role="group" aria-label="Farbe der Auswahl">
       <ColorTool
         label="Linie und Text"
         value={stroke}
         onChange={(hex) => onApply("stroke", hex)}
-        disabled={disabled}
+        disabled={disabled || strokeDisabled}
         glyph="A"
         palette={ILLUSTRATION_PALETTE}
         recent={recent}
@@ -101,7 +113,7 @@ export function ColorBar({ disabled, stroke, fill, recent, onApply }: ColorBarPr
         onChange={(hex) => onApply("background", hex)}
         onClear={() => onApply("background", "transparent")}
         clearLabel="Keine"
-        disabled={disabled}
+        disabled={disabled || fillDisabled}
         glyph={<PaintBucket aria-hidden className="size-4" />}
         palette={ILLUSTRATION_PALETTE}
         recent={recent}
