@@ -54,6 +54,7 @@ export interface StyleElement {
   isDeleted?: boolean;
   containerId?: string | null;
   strokeColor?: string;
+  backgroundColor?: string;
   strokeWidth?: number;
   strokeStyle?: string;
   roundness?: { type: number; value?: number } | null;

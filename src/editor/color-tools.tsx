@@ -73,8 +73,6 @@ export function usedColors(config: IllustrationConfig): string[] {
 
 export interface ColorBarProps {
   disabled: boolean;
-  /** Nur die Linienfarbe sperren, etwa wenn nur Bilder gewählt sind. */
-  strokeDisabled?: boolean;
   /** Nur die Füllung sperren, etwa wenn keine Fläche gewählt ist. */
   fillDisabled?: boolean;
   /** Linienfarbe des ersten gewählten Elements. */
@@ -88,7 +86,6 @@ export interface ColorBarProps {
 /** CI-Farbleiste über der Fläche: färbt die Auswahl in Excalidraw. */
 export function ColorBar({
   disabled,
-  strokeDisabled = false,
   fillDisabled = false,
   stroke,
   fill,
@@ -101,7 +98,7 @@ export function ColorBar({
         label="Linie und Text"
         value={stroke}
         onChange={(hex) => onApply("stroke", hex)}
-        disabled={disabled || strokeDisabled}
+        disabled={disabled}
         glyph="A"
         palette={ILLUSTRATION_PALETTE}
         recent={recent}
