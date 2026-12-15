@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkman_illustration_widget=self.webpackChunkman_illustration_widget||[]).push([[1964],{41964:function(e,t,i){i.d(t,{createArchitectureServices:function(){return n.S}});var n=i(77891);i(80369)}}]);

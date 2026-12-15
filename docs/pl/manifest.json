@@ -1,0 +1,37 @@
+{
+  "title": "Ilustracja",
+  "summary": "Infografiki stworzone w programie InDesign lub narysowane samodzielnie – z własnym układem dostosowanym do urządzeń mobilnych i tekstami, które można przetłumaczyć.",
+  "icon": "🖼️",
+  "pages": [
+    {
+      "id": "overview",
+      "title": "Przegląd",
+      "file": "overview.md"
+    },
+    {
+      "id": "usage",
+      "title": "Krok po kroku",
+      "file": "usage.md"
+    },
+    {
+      "id": "toolbar",
+      "title": "Pasek narzędzi",
+      "file": "toolbar.md"
+    },
+    {
+      "id": "settings",
+      "title": "Ustawienia",
+      "file": "settings.md"
+    },
+    {
+      "id": "vorgaben",
+      "title": "Wytyczne dotyczące infografik",
+      "file": "vorgaben.md"
+    },
+    {
+      "id": "faq",
+      "title": "Najczęściej zadawane pytania",
+      "file": "faq.md"
+    }
+  ]
+}

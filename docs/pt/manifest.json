@@ -1,0 +1,37 @@
+{
+  "title": "Ilustração",
+  "summary": "Infográficos criados no InDesign ou desenhados manualmente – com um layout específico para dispositivos móveis e textos traduzíveis.",
+  "icon": "🖼️",
+  "pages": [
+    {
+      "id": "overview",
+      "title": "Visão geral",
+      "file": "overview.md"
+    },
+    {
+      "id": "usage",
+      "title": "Passo a passo",
+      "file": "usage.md"
+    },
+    {
+      "id": "toolbar",
+      "title": "Barra de ferramentas",
+      "file": "toolbar.md"
+    },
+    {
+      "id": "settings",
+      "title": "Definições",
+      "file": "settings.md"
+    },
+    {
+      "id": "vorgaben",
+      "title": "Diretrizes para infográficos",
+      "file": "vorgaben.md"
+    },
+    {
+      "id": "faq",
+      "title": "Perguntas frequentes",
+      "file": "faq.md"
+    }
+  ]
+}

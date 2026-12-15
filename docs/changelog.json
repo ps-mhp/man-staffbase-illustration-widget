@@ -1,0 +1,338 @@
+{
+  "versions": [
+    {
+      "version": "0.1.0-rc.1",
+      "date": "2026-12-15",
+      "entries": [
+        {
+          "type": "feat",
+          "text": "„Icon ersetzen“ tauscht das gewählte Icon aus"
+        },
+        {
+          "type": "feat",
+          "text": "eingefügtes Bild ist danach gewählt"
+        },
+        {
+          "type": "feat",
+          "text": "Text bricht nach gleicher Breite/Höhe sofort um"
+        },
+        {
+          "type": "feat",
+          "text": "Stil-Gruppe schaltet Pfeile gerade oder rechtwinklig"
+        },
+        {
+          "type": "feat",
+          "text": "„Verbinden“ verbindet zwei Formen mit einem angedockten Pfeil"
+        },
+        {
+          "type": "feat",
+          "text": "Verbinder docken im Rundweg Szene ↔ Modell stabil an"
+        },
+        {
+          "type": "feat",
+          "text": "Leiste „Bausteine“ mit Vorschau-Kacheln"
+        },
+        {
+          "type": "feat",
+          "text": "eingefügtes Icon ist danach gewählt"
+        },
+        {
+          "type": "feat",
+          "text": "Infografik-Bausteine als reine Operationen"
+        },
+        {
+          "type": "feat",
+          "text": "Leiste ordnet gewählte Gruppen als Ganzes an"
+        },
+        {
+          "type": "feat",
+          "text": "Gruppen zählen beim Anordnen als Einheit"
+        },
+        {
+          "type": "feat",
+          "text": "rechtwinklige Verbinder im Modell und auf der Seite"
+        },
+        {
+          "type": "feat",
+          "text": "Leiste „Einfügen“ mit Icons, Gruppen und Sperre"
+        },
+        {
+          "type": "feat",
+          "text": "Werkzeugleiste ordnet an"
+        },
+        {
+          "type": "feat",
+          "text": "Icons aus der Icon-Bibliothek als Element"
+        },
+        {
+          "type": "feat",
+          "text": "Stil-Gruppe der Werkzeugleiste mit Strich, Ecken, Pfeilspitzen und Text"
+        },
+        {
+          "type": "feat",
+          "text": "Anordnen-Operationen auf der Szene"
+        },
+        {
+          "type": "feat",
+          "text": "Farbleiste sperrt Linie und Füllung einzeln"
+        },
+        {
+          "type": "feat",
+          "text": "Stil-Operationen für Strich, Ecken, Pfeilspitzen und Text"
+        },
+        {
+          "type": "feat",
+          "text": "Gruppen und Sperre im Layout speichern"
+        },
+        {
+          "type": "feat",
+          "text": "Excalidraws eigene Oberfläche ausblenden"
+        },
+        {
+          "type": "feat",
+          "text": "Werkzeugleiste mit Werkzeugen und Ansicht"
+        },
+        {
+          "type": "feat",
+          "text": "Zustand der Fläche für die Werkzeugleiste lesen"
+        },
+        {
+          "type": "feat",
+          "text": "Hinweis auf eingepasste Texte in der Vorschau"
+        },
+        {
+          "type": "feat",
+          "text": ".ai aus der Mediathek wählen, Import fällt auf nächste Datei zurück"
+        },
+        {
+          "type": "feat",
+          "text": "einfacher Import mit Ordnerwahl und .ai-Umwandlung"
+        },
+        {
+          "type": "feat",
+          "text": "Bilder vom Rechner hochladen und zuordnen"
+        },
+        {
+          "type": "feat",
+          "text": "abgelegte Dateien und Ordner lesen"
+        },
+        {
+          "type": "feat",
+          "text": "Dateien vom Rechner sortieren und zuordnen"
+        },
+        {
+          "type": "feat",
+          "text": "Editor im Config-Modal anmelden"
+        },
+        {
+          "type": "feat",
+          "text": "Import-Dialog für IDML im Editor"
+        },
+        {
+          "type": "feat",
+          "text": "Webgrößen, Bildzuordnung und Übernehmen"
+        },
+        {
+          "type": "feat",
+          "text": "Editor-Rahmen mit Reitern, Farbleiste und Bildern"
+        },
+        {
+          "type": "feat",
+          "text": "CI-Farbleiste und Seitenleiste"
+        },
+        {
+          "type": "feat",
+          "text": "Excalidraw-Host mit Abgleich Modell ↔ Szene"
+        },
+        {
+          "type": "feat",
+          "text": "reine Editor-Operationen"
+        },
+        {
+          "type": "feat",
+          "text": "Adapter Excalidraw-Szene → Modell"
+        },
+        {
+          "type": "feat",
+          "text": "Adapter Modell → Excalidraw-Szene"
+        },
+        {
+          "type": "feat",
+          "text": "Attributliste für den widgets.json-Abgleich exportieren"
+        },
+        {
+          "type": "feat",
+          "text": "Widget anmelden mit Renderer und Übersetzung"
+        },
+        {
+          "type": "feat",
+          "text": "Content-Export als Markdown"
+        },
+        {
+          "type": "feat",
+          "text": "Texte durch die Inhaltsübersetzung schicken"
+        },
+        {
+          "type": "feat",
+          "text": "Layout-Wahl, Link-Fallback und Schrift"
+        },
+        {
+          "type": "feat",
+          "text": "SVG-Renderer für ein Layout"
+        },
+        {
+          "type": "feat",
+          "text": "importIdml mit Zeichenfläche, Ebenen und Warnungen"
+        },
+        {
+          "type": "feat",
+          "text": "Spread mit Gruppen, Layern und Geometrie durchlaufen"
+        },
+        {
+          "type": "feat",
+          "text": "Farbfelder, Formate und Stories"
+        },
+        {
+          "type": "feat",
+          "text": "Paket lesen, synthetische Test-IDML"
+        },
+        {
+          "type": "feat",
+          "text": "Matrizen und Rahmen"
+        },
+        {
+          "type": "feat",
+          "text": "CI-Palette und Farbumrechnung"
+        },
+        {
+          "type": "feat",
+          "text": "Layout-Logik für Basis und Mobil"
+        },
+        {
+          "type": "feat",
+          "text": "Datenmodell mit parse/serialize"
+        },
+        {
+          "type": "feat",
+          "text": "scaffold illustration-widget widget"
+        },
+        {
+          "type": "fix",
+          "text": "Ebenen der Leiste „Anordnen“ veralten nicht mehr"
+        },
+        {
+          "type": "fix",
+          "text": "Seite zeichnet nur gültige Farben aus der Konfiguration"
+        },
+        {
+          "type": "fix",
+          "text": "Kopien von Textrahmen behalten die Rahmenhöhe"
+        },
+        {
+          "type": "fix",
+          "text": "gleiche Breite/Höhe behält den Rahmen freier Texte"
+        },
+        {
+          "type": "fix",
+          "text": "gedrehte Textrahmen wandern beim Zurücklesen nicht mehr"
+        },
+        {
+          "type": "fix",
+          "text": "Anordnen führt rechtwinklige Verbinder selbst neu"
+        },
+        {
+          "type": "fix",
+          "text": "Host führt schiefe rechtwinklige Pfeile neu"
+        },
+        {
+          "type": "fix",
+          "text": "runde Vorgabe nur fürs Rechteck, Strichstärke nach nächstem Knopf"
+        },
+        {
+          "type": "fix",
+          "text": "Excalidraw-Stile im Shadow Root an :host binden"
+        },
+        {
+          "type": "fix",
+          "text": "Fit-Meldung nach Abbau unterdrücken, Breite ohne Vorschau-zoom"
+        },
+        {
+          "type": "fix",
+          "text": "Mindestschrift beim Einpassen, Rand im Vollbild"
+        },
+        {
+          "type": "fix",
+          "text": "übersetzte Texte einpassen statt abschneiden"
+        },
+        {
+          "type": "fix",
+          "text": "offene Mediathek blockiert keinen Upload mehr"
+        },
+        {
+          "type": "fix",
+          "text": "ganze Ansicht als Ablage, Ladereihenfolge, Hinweise"
+        },
+        {
+          "type": "fix",
+          "text": "Mediathek auch in Start und Import als Leiste"
+        },
+        {
+          "type": "fix",
+          "text": "Anrede mit Sie, Hilfe zum Löschen je Reiter"
+        },
+        {
+          "type": "fix",
+          "text": "Bilder ohne Maße mit Vorgabegröße einfügen"
+        },
+        {
+          "type": "fix",
+          "text": "Fehler melden, Datei erneut wählbar, gültiges HTML"
+        },
+        {
+          "type": "fix",
+          "text": "Nicht speicherbare Eigenschaften zurücksetzen"
+        },
+        {
+          "type": "fix",
+          "text": "Nonce nach Inhalt für eingespielte Szenen"
+        },
+        {
+          "type": "fix",
+          "text": "Modell erst nach dem Laden der Szene einspielen"
+        },
+        {
+          "type": "fix",
+          "text": "hidden nach Rückgängig bereinigen, sitzungsbekannte Bild-URLs"
+        },
+        {
+          "type": "fix",
+          "text": "Hyperlink-Text und Warnungen zur gewählten Zeichenfläche"
+        },
+        {
+          "type": "fix",
+          "text": "Nacharbeiten aus Plan 1 (Lizenz, hiddenIn-Kopie, acceptsTranslated)"
+        },
+        {
+          "type": "fix",
+          "text": "IDML-Text nur aus direkten Kindern der Zeichenformat-Range"
+        },
+        {
+          "type": "fix",
+          "text": "SVG ohne Alt-Text für Screenreader ausblenden"
+        },
+        {
+          "type": "fix",
+          "text": "Fokusfalle und Scroll-Sperre für das Link-Overlay"
+        },
+        {
+          "type": "fix",
+          "text": "parseConfig verwirft Nicht-Zeichenketten"
+        },
+        {
+          "type": "fix",
+          "text": "Spike-Dialog bis Plan 2 nicht registrieren"
+        }
+      ]
+    }
+  ]
+}

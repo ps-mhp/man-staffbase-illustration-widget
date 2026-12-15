@@ -1,0 +1,37 @@
+{
+  "title": "Illustratie",
+  "summary": "Infographics uit InDesign of zelf getekend – met een eigen lay-out voor mobiele apparaten en vertaalbare teksten.",
+  "icon": "🖼️",
+  "pages": [
+    {
+      "id": "overview",
+      "title": "Overzicht",
+      "file": "overview.md"
+    },
+    {
+      "id": "usage",
+      "title": "Stap voor stap",
+      "file": "usage.md"
+    },
+    {
+      "id": "toolbar",
+      "title": "Werkbalk",
+      "file": "toolbar.md"
+    },
+    {
+      "id": "settings",
+      "title": "Instellingen",
+      "file": "settings.md"
+    },
+    {
+      "id": "vorgaben",
+      "title": "Richtlijnen voor infographics",
+      "file": "vorgaben.md"
+    },
+    {
+      "id": "faq",
+      "title": "Veelgestelde vragen",
+      "file": "faq.md"
+    }
+  ]
+}

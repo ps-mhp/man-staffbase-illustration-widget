@@ -1,0 +1,37 @@
+{
+  "title": "Illustration",
+  "summary": "Des infographies créées dans InDesign ou dessinées à la main, avec une mise en page adaptée aux appareils mobiles et des textes traduisibles.",
+  "icon": "🖼️",
+  "pages": [
+    {
+      "id": "overview",
+      "title": "Aperçu",
+      "file": "overview.md"
+    },
+    {
+      "id": "usage",
+      "title": "Étape par étape",
+      "file": "usage.md"
+    },
+    {
+      "id": "toolbar",
+      "title": "barre d'outils",
+      "file": "toolbar.md"
+    },
+    {
+      "id": "settings",
+      "title": "Paramètres",
+      "file": "settings.md"
+    },
+    {
+      "id": "vorgaben",
+      "title": "Consignes relatives aux infographies",
+      "file": "vorgaben.md"
+    },
+    {
+      "id": "faq",
+      "title": "FAQ",
+      "file": "faq.md"
+    }
+  ]
+}
